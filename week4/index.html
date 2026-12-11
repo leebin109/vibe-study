@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<!--
+  4주차: TODO TERMINAL
+  스펙: 같은 폴더의 spec.md
+  - 할 일은 날짜별로 저장돼요 (브라우저 localStorage)
+  - 금융 터미널 느낌: 달성률 = 지수, 카테고리 = 섹터, 할 일 완료 = 체결(FILLED)
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TODO TERMINAL</title>
+
+  <style>
+    /* ===== 색과 글꼴을 한곳에 모아두기 (CSS 변수) ===== */
+    :root {
+      --bg: #0a0c0f;
+      --panel: #11151a;
+      --line: #1f262e;
+      --text: #d6dde4;
+      --dim: #6b7785;
+      --up: #00d26a;      /* 상승 = 초록 */
+      --down: #ff4d4f;    /* 하락 = 빨강 */
+      --amber: #ffb000;   /* 강조 = 주황 */
+      --mono: "JetBrains Mono", "D2Coding", "SFMono-Regular", "Menlo", "Consolas", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+    button { font-family: inherit; cursor: pointer; }
+    .app { max-width: 560px; margin: 0 auto; padding: 14px 14px 48px; }
+
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .flat { color: var(--dim); }
+
+    /* ===== 맨 위 상태줄 ===== */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--dim);
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    .logo { color: var(--amber); font-weight: 700; letter-spacing: 1px; }
+    .cursor {                                   /* 깜빡이는 커서 */
+      display: inline-block;
+      width: 7px;
+      height: 13px;
+      margin-left: 3px;
+      vertical-align: -2px;
+      background: var(--amber);
+      animation: blink 1s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ===== 날짜 이동 ===== */
+    .datebar { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+    .datebar button {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .datebar button:disabled { color: var(--dim); cursor: default; }
+    .date-label { flex: 1; text-align: center; font-weight: 700; }
+
+    /* ===== 지수 전광판 ===== */
+    .board {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 14px;
+    }
+    .board-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .idx-name { font-size: 11px; color: var(--dim); }
+    .idx-value { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .idx-change { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .spark { width: 120px; height: 44px; flex-shrink: 0; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line);
+    }
+    .stat .k { font-size: 10px; color: var(--dim); }
+    .stat .v { font-size: 16px; font-weight: 700; }
+
+    /* ===== 흐르는 티커 ===== */
+    .ticker {
+      overflow: hidden;
+      white-space: nowrap;
+      margin: 12px 0;
+      padding: 6px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+    .ticker-track { display: inline-block; animation: scroll 20s linear infinite; }
+    @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    .tick { margin-right: 28px; }
+
+    /* ===== 할 일 입력 (주문창) ===== */
+    .order {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .order-row { display: flex; gap: 8px; }
+    .order input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px;
+      background: #000;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font: inherit;
+      font-size: 16px;            /* 16px 미만이면 iPhone이 입력할 때 화면을 확대해요 */
+      outline: none;
+    }
+    .order input:focus { border-color: var(--amber); }
+    .add-btn {
+      padding: 0 16px;
+      background: var(--up);
+      color: #000;
+      border: none;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .cats { display: flex; gap: 6px; }
+    .cat-btn {
+      flex: 1;
+      padding: 6px;
+      background: transparent;
+      color: var(--dim);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .cat-btn.on { background: var(--c); border-color: var(--c); color: #000; font-weight: 700; }
+
+    /* ===== 할 일 목록 ===== */
+    .list-head {
+      display: flex;
+      justify-content: space-between;
+      margin: 16px 2px 6px;
+      font-size: 11px;
+      color: var(--dim);
+    }
+    .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+    .row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 4px;
+      border-bottom: 1px solid var(--line);
+    }
+    .check { padding: 0; background: none; border: none; color: var(--text); font-size: 15px; }
+    .row .text { flex: 1; word-break: break-all; }
+    .row.done .text { color: var(--dim); text-decoration: line-through; }
+    .row.done .check { color: var(--up); }
+    .tag {
+      flex-shrink: 0;
+      padding: 2px 6px;
+      border: 1px solid var(--c);
+      border-radius: 3px;
+      color: var(--c);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .del { padding: 4px; background: none; border: none; color: var(--dim); font-size: 14px; }
+    .del:hover { color: var(--down); }
+    .empty { padding: 28px 0; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.8; }
+
+    /* 하나 완료: 줄이 초록으로 번쩍 + "+1 FILLED"가 떠오름 */
+    .row.flash { animation: flash 0.9s ease-out; }
+    @keyframes flash { from { background: rgba(0, 210, 106, 0.35); } to { background: transparent; } }
+    .filled {
+      position: absolute;
+      right: 44px;
+      top: 50%;
+      color: var(--up);
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+      animation: rise 1s ease-out forwards;
+    }
+    @keyframes rise {
+      from { opacity: 1; transform: translateY(-50%); }
+      to   { opacity: 0; transform: translateY(-190%); }
+    }
+
+    /* ===== 아래 도구 버튼 + 노션 가져오기 패널 ===== */
+    .tools { display: flex; gap: 8px; margin-top: 16px; }
+    .tool-btn {
+      flex: 1;
+      padding: 10px;
+      background: var(--panel);
+      color: var(--amber);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font-size: 12px;
+    }
+    .panel {
+      display: none;
+      margin-top: 10px;
+      padding: 12px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .panel.open { display: block; }
+    .panel p { margin: 0 0 8px; font-size: 12px; color: var(--dim); line-height: 1.6; }
+    .panel textarea {
+      width: 100%;
+      height: 170px;
+      padding: 10px;
+      background: #000;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      font: inherit;
+      font-size: 13px;
+      resize: vertical;
+    }
+    .preview { margin: 10px 0; font-size: 12px; white-space: pre-wrap; line-height: 1.7; }
+    .panel-actions { display: flex; gap: 8px; }
+    .panel-actions button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 4px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+    }
+    .panel-actions .primary { background: var(--up); border-color: var(--up); color: #000; font-weight: 700; }
+    .panel-actions .primary:disabled { opacity: 0.35; cursor: default; }
+
+    /* ===== 하루 전부 완료: 전체 화면 축하 ===== */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 20px;
+      text-align: center;
+      background: rgba(0, 0, 0, 0.9);
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .overlay.show { display: flex; }
+    .ov-label { color: var(--amber); font-size: 13px; letter-spacing: 3px; }
+    .ov-big { color: var(--up); font-size: 28px; font-weight: 700; }
+    .ov-value { color: var(--up); font-size: 44px; font-weight: 700; }
+    .ov-sub { color: var(--text); font-size: 14px; }
+    .ov-hint { margin-top: 18px; color: var(--dim); font-size: 11px; }
+    .rally { width: 260px; height: 110px; }
+    .rally path {
+      fill: none;
+      stroke: var(--up);
+      stroke-width: 3;
+      stroke-dasharray: 420;      /* 선 길이만큼 점선을 만들고 */
+      stroke-dashoffset: 420;     /* 처음엔 다 숨겼다가 */
+      animation: draw 1.4s ease-out forwards;  /* 그려지듯 나타나게 */
+    }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    .particle {                   /* 위에서 떨어지는 $ ▲ % */
+      position: absolute;
+      top: -30px;
+      font-weight: 700;
+      pointer-events: none;
+      animation: fall linear forwards;
+    }
+    @keyframes fall { to { transform: translateY(115vh) rotate(540deg); } }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <!-- 맨 위 상태줄 -->
+    <div class="topbar">
+      <span class="logo">TODO TERMINAL<span class="cursor"></span></span>
+      <span><span id="marketState" class="up">● OPEN</span> &nbsp;<span id="clock">--:--:--</span></span>
+    </div>
+
+    <!-- 날짜 이동 -->
+    <div class="datebar">
+      <button id="prevDay" title="전날">◀</button>
+      <div class="date-label" id="dateLabel"></div>
+      <button id="nextDay" title="다음날">▶</button>
+      <button id="todayBtn">TODAY</button>
+    </div>
+
+    <!-- 지수 전광판 -->
+    <section class="board">
+      <div class="board-head">
+        <div>
+          <div class="idx-name">TODO INDEX · 오늘 달성률</div>
+          <div class="idx-value" id="idxValue">--.-%</div>
+          <div class="idx-change flat" id="idxChange"></div>
+        </div>
+        <svg class="spark" id="spark" viewBox="0 0 120 44"></svg>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="k">FILLED 완료</div><div class="v up" id="statDone">0</div></div>
+        <div class="stat"><div class="k">OPEN 남음</div><div class="v" id="statOpen">0</div></div>
+        <div class="stat"><div class="k">STREAK 연속</div><div class="v" style="color: var(--amber)" id="statStreak">0일</div></div>
+      </div>
+    </section>
+
+    <!-- 흐르는 티커 -->
+    <div class="ticker"><div class="ticker-track" id="ticker"></div></div>
+
+    <!-- 할 일 입력 -->
+    <section class="order">
+      <div class="order-row">
+        <input id="taskInput" type="text" placeholder="새 할 일 입력..." maxlength="80" enterkeyhint="done" autocomplete="off">
+        <button class="add-btn" id="addBtn">ADD</button>
+      </div>
+      <div class="cats" id="catButtons"></div>
+    </section>
+
+    <!-- 할 일 목록 -->
+    <div class="list-head"><span>POSITIONS · 할 일</span><span id="listCount"></span></div>
+    <ul class="rows" id="rows"></ul>
+
+    <!-- 노션 가져오기 -->
+    <div class="tools">
+      <button class="tool-btn" id="importToggle">⇩ IMPORT NOTION</button>
+    </div>
+    <section class="panel" id="importPanel">
+      <p>노션 계획 페이지에서 날짜와 할 일을 복사해서 붙여넣으세요.<br>
+         날짜 줄(예: 12월 12일) 아래의 할 일들이 그 날짜로 들어가요.</p>
+      <textarea id="importText" placeholder="12월 12일 (금)&#10;- [ ] 영어 단어 30개&#10;- [ ] 헬스 1시간&#10;- [x] 방 청소&#10;12월 13일&#10;- [ ] [공부] 바이브코딩 4주차"></textarea>
+      <div class="preview" id="importPreview"></div>
+      <div class="panel-actions">
+        <button id="importCancel">닫기</button>
+        <button class="primary" id="importConfirm" disabled>가져오기</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 전부 완료 축하 화면 -->
+  <div class="overlay" id="overlay">
+    <div class="ov-label">MARKET CLOSED</div>
+    <svg class="rally" viewBox="0 0 260 110">
+      <path id="rallyPath" d="M0,100 L28,92 L52,96 L78,78 L102,83 L128,64 L152,68 L178,44 L202,49 L230,20 L260,6" />
+    </svg>
+    <div class="ov-big">ALL TARGETS HIT</div>
+    <div class="ov-value">100.0% ▲</div>
+    <div class="ov-sub" id="ovSub"></div>
+    <div class="ov-hint">화면을 누르면 닫혀요</div>
+  </div>
+
+  <script>
+    // =====================================================
+    // 1) 기본 설정
+    // =====================================================
+    const CATS = {
+      study: { code: "STUDY", ko: "공부", emoji: "📈", color: "#ffb000" },
+      gym:   { code: "GYM",   ko: "운동", emoji: "💪", color: "#4fc3f7" },
+      life:  { code: "LIFE",  ko: "생활", emoji: "🏠", color: "#c792ea" },
+    };
+    const STORAGE_KEY = "todo-terminal-v1";
+    const WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+
+    const $ = (id) => document.getElementById(id);
+
+    // =====================================================
+    // 2) 저장하고 불러오기 (localStorage)
+    //    브라우저 안에 글자를 저장하는 작은 서랍이에요. 새로고침해도 남아요.
+    // =====================================================
+    function loadTasks() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch (e) {
+        return []; // 저장소를 못 쓰는 환경이면 빈 목록으로 시작
+      }
+    }
+    function saveTasks() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+      } catch (e) {
+        console.warn("저장할 수 없는 환경이에요", e);
+      }
+    }
+
+    // =====================================================
+    // 3) 상태
+    //    할 일 하나 = { id, text, cat, date: "2026-12-11", done }
+    // =====================================================
+    let tasks = loadTasks();
+    let viewDate = todayKey();     // 지금 보고 있는 날짜
+    let selectedCat = "study";     // 입력창에서 고른 카테고리
+    let lastTickerHTML = "";       // 티커가 바뀔 때만 다시 그리려고 기억
+
+    // =====================================================
+    // 4) 날짜 도우미
+    //    날짜는 "2026-12-11" 같은 글자로 저장해요 (비교하기 쉬워서)
+    // =====================================================
+    function toKey(d) {
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    }
+    function todayKey() { return toKey(new Date()); }
+    function keyToDate(key) {
+      const [y, m, d] = key.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+    function shiftKey(key, days) {
+      const d = keyToDate(key);
+      d.setDate(d.getDate() + days);
+      return toKey(d);
+    }
+    function weekday(key) { return WEEK[keyToDate(key).getDay()]; }
+
+    // =====================================================
+    // 5) 계산 도우미
+    // =====================================================
+    function tasksOn(key) { return tasks.filter((t) => t.date === key); }
+
+    // 그날 달성률(0~100). 할 일이 없는 날은 null
+    function pctOn(key) {
+      const list = tasksOn(key);
+      if (list.length === 0) return null;
+      return (list.filter((t) => t.done).length / list.length) * 100;
+    }
+
+    // 보고 있는 날짜부터 거꾸로, 100% 달성한 날이 며칠 연속인지
+    function streakUntil(key) {
+      let count = 0;
+      let k = key;
+      while (pctOn(k) === 100) {
+        count++;
+        k = shiftKey(k, -1);
+      }
+      return count;
+    }
+
+    // 사용자가 입력한 글자를 HTML로 넣기 전에 안전하게 바꿔요
+    // (붙여넣은 글에 <script> 같은 게 있어도 실행되지 않게)
+    function escapeHTML(s) {
+      return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function makeId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    // =====================================================
+    // 6) 화면 그리기: 상태(tasks, viewDate)를 보고 화면 전체를 맞춰요
+    // =====================================================
+    function render() {
+      const list = tasksOn(viewDate);
+      const done = list.filter((t) => t.done).length;
+      const pct = list.length ? (done / list.length) * 100 : null;
+
+      // 날짜
+      $("dateLabel").textContent = viewDate + " " + weekday(viewDate);
+      $("todayBtn").disabled = viewDate === todayKey();
+
+      // 시장 상태: 그날 할 일을 다 끝내면 CLOSED
+      const closed = list.length > 0 && done === list.length;
+      $("marketState").textContent = closed ? "● CLOSED" : "● OPEN";
+      $("marketState").className = closed ? "flat" : "up";
+
+      // 지수와 어제 대비 변화
+      $("idxValue").textContent = pct === null ? "--.-%" : pct.toFixed(1) + "%";
+      const prev = pctOn(shiftKey(viewDate, -1));
+      const change = $("idxChange");
+      if (pct === null) {
+        change.textContent = "NO POSITIONS";
+        change.className = "idx-change flat";
+      } else if (prev === null) {
+        change.textContent = "— 전날 기록 없음";
+        change.className = "idx-change flat";
+      } else {
+        const diff = pct - prev;
+        const sign = diff > 0 ? "▲ +" : diff < 0 ? "▼ " : "■ ";
+        change.textContent = sign + diff.toFixed(1) + " 전날 대비";
+        change.className = "idx-change " + (diff > 0 ? "up" : diff < 0 ? "down" : "flat");
+      }
+
+      // 숫자 세 칸
+      $("statDone").textContent = done;
+      $("statOpen").textContent = list.length - done;
+      $("statStreak").textContent = streakUntil(viewDate) + "일";
+
+      renderSpark();
+      renderTicker(list);
+      renderRows(list);
+      saveTasks();
+    }
+
+    // 최근 7일 달성률을 작은 꺾은선(스파크라인)으로
+    function renderSpark() {
+      const W = 120, H = 44;
+      const points = [];
+      for (let i = 6; i >= 0; i--) {
+        const v = pctOn(shiftKey(viewDate, -i));
+        if (v !== null) points.push([(6 - i) * (W / 6), H - 4 - (v / 100) * (H - 8)]);
+      }
+      const svg = $("spark");
+      if (points.length < 2) {
+        svg.innerHTML = `<text x="${W / 2}" y="26" text-anchor="middle" fill="#6b7785" font-size="9" font-family="monospace">7D · NO DATA</text>`;
+        return;
+      }
+      const rising = points[points.length - 1][1] <= points[0][1];
+      const color = rising ? "#00d26a" : "#ff4d4f";
+      const last = points[points.length - 1];
+      svg.innerHTML =
+        `<polyline points="${points.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="1.6"/>` +
+        `<circle cx="${last[0]}" cy="${last[1]}" r="2.5" fill="${color}"/>`;
+    }
+
+    // 카테고리별 진행 상황이 옆으로 흐르는 티커
+    function renderTicker(list) {
+      let items;
+      if (list.length === 0) {
+        items = [`<span class="tick flat">NO TRADES · 할 일을 추가하세요</span>`];
+      } else {
+        items = Object.entries(CATS).map(([key, c]) => {
+          const inCat = list.filter((t) => t.cat === key);
+          if (inCat.length === 0) return `<span class="tick flat">${c.code} --</span>`;
+          const d = inCat.filter((t) => t.done).length;
+          const p = (d / inCat.length) * 100;
+          const cls = p === 100 ? "up" : p === 0 ? "down" : "";
+          const arrow = p === 100 ? "▲" : p === 0 ? "▼" : "▶";
+          return `<span class="tick"><span style="color:${c.color}">${c.code}</span> <span class="${cls}">${d}/${inCat.length} ${p.toFixed(1)}% ${arrow}</span></span>`;
+        });
+        const total = list.filter((t) => t.done).length;
+        items.push(`<span class="tick" style="color:var(--amber)">TOTAL ${total}/${list.length}</span>`);
+      }
+      // 같은 내용을 두 번 붙여서, 절반만큼 흘러가면 처음으로 돌아가도 끊김이 없어요
+      const html = items.join("") + items.join("");
+      if (html !== lastTickerHTML) {
+        $("ticker").innerHTML = html;
+        lastTickerHTML = html;
+      }
+    }
+
+    // 할 일 목록
+    function renderRows(list) {
+      $("listCount").textContent = list.length ? list.length + "건" : "";
+      if (list.length === 0) {
+        $("rows").innerHTML = `<li class="empty">NO POSITIONS<br>위 입력창에서 할 일을 추가하거나<br>노션 계획을 가져와 보세요</li>`;
+        return;
+      }
+      $("rows").innerHTML = list.map((t) => {
+        const c = CATS[t.cat] || CATS.life;
+        return `<li class="row ${t.done ? "done" : ""}" data-id="${t.id}">
+          <button class="check" data-action="toggle" title="완료 체크">${t.done ? "[x]" : "[ ]"}</button>
+          <span class="text">${escapeHTML(t.text)}</span>
+          <span class="tag" style="--c:${c.color}">${c.code}</span>
+          <button class="del" data-action="delete" title="삭제">✕</button>
+        </li>`;
+      }).join("");
+    }
+
+    // 카테고리 고르는 버튼 3개
+    function renderCatButtons() {
+      $("catButtons").innerHTML = Object.entries(CATS).map(([key, c]) =>
+        `<button class="cat-btn ${key === selectedCat ? "on" : ""}" style="--c:${c.color}" data-cat="${key}">${c.emoji} ${c.ko}</button>`
+      ).join("");
+    }
+
+    // =====================================================
+    // 7) 할 일 추가, 체크, 삭제
+    // =====================================================
+    function addTask() {
+      const text = $("taskInput").value.trim();
+      if (!text) {
+        $("taskInput").focus();
+        return;
+      }
+      tasks.push({ id: makeId(), text, cat: selectedCat, date: viewDate, done: false });
+      $("taskInput").value = "";
+      render();
+    }
+
+    function toggleTask(id) {
+      const t = tasks.find((x) => x.id === id);
+      if (!t) return;
+      t.done = !t.done;
+      render();
+      if (t.done) {
+        flashRow(id);                                   // 작은 축하
+        const list = tasksOn(t.date);
+        if (list.every((x) => x.done)) celebrate(list.length);  // 큰 축하
+      }
+    }
+
+    function deleteTask(id) {
+      tasks = tasks.filter((x) => x.id !== id);
+      render();
+    }
+
+    // =====================================================
+    // 8) 축하 효과
+    // =====================================================
+    // 하나 완료: 줄이 번쩍 + "+1 FILLED"
+    function flashRow(id) {
+      const row = document.querySelector(`.row[data-id="${id}"]`);
+      if (!row) return;
+      row.classList.add("flash");
+      const badge = document.createElement("span");
+      badge.className = "filled";
+      badge.textContent = "+1 FILLED";
+      row.appendChild(badge);
+      setTimeout(() => badge.remove(), 1000);
+    }
+
+    // 하루 전부 완료: 전체 화면 + 그래프가 그려지고 기호들이 쏟아짐
+    function celebrate(count) {
+      const overlay = $("overlay");
+      $("ovSub").textContent = `오늘 할 일 ${count}건 전부 완료! 🚀`;
+
+      // 그래프 애니메이션을 처음부터 다시 시작
+      const path = $("rallyPath");
+      path.style.animation = "none";
+      path.getBoundingClientRect();
+      path.style.animation = "";
+
+      // 떨어지는 기호 40개
+      overlay.querySelectorAll(".particle").forEach((p) => p.remove());
+      const symbols = ["$", "▲", "%", "+", "↑", "$"];
+      const colors = ["#00d26a", "#ffb000", "#4fc3f7"];
+      for (let i = 0; i < 40; i++) {
+        const p = document.createElement("span");
+        p.className = "particle";
+        p.textContent = symbols[i % symbols.length];
+        p.style.left = Math.random() * 100 + "%";
+        p.style.color = colors[i % colors.length];
+        p.style.fontSize = 14 + Math.random() * 18 + "px";
+        p.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
+        p.style.animationDelay = Math.random() * 0.9 + "s";
+        overlay.appendChild(p);
+      }
+      overlay.classList.add("show");
+      console.log("MARKET CLOSED: 오늘 할 일 전부 완료!");
+    }
+
+    // =====================================================
+    // 9) 노션 계획 붙여넣기 → 날짜별 할 일로 바꾸기
+    // =====================================================
+    const KEYWORDS = {
+      study: ["공부", "강의", "인강", "독서", "책", "복습", "예습", "과제", "시험", "코딩", "영어", "수학", "단어", "문제", "논문"],
+      gym:   ["운동", "헬스", "러닝", "달리기", "조깅", "산책", "걷기", "요가", "스트레칭", "스쿼트", "푸시업", "수영", "자전거", "야구", "필라테스"],
+    };
+
+    // "[공부] 영어" 처럼 직접 적은 카테고리 찾기
+    const TAG_RE = /^[\[(#]\s*(공부|운동|생활)\s*[\])]?\s*/;
+    function explicitCat(text) {
+      const m = text.match(TAG_RE);
+      if (!m) return null;
+      return Object.keys(CATS).find((k) => CATS[k].ko === m[1]);
+    }
+
+    // 단어로 카테고리 추측
+    function guessCat(text) {
+      for (const key of ["study", "gym"]) {
+        if (KEYWORDS[key].some((w) => text.includes(w))) return key;
+      }
+      return "life";
+    }
+
+    // 연도가 없으면 올해. 단, 반년 넘게 지난 날짜면 내년으로 봐요 (12월에 1월 계획을 붙여넣는 경우)
+    function inferYear(month, day) {
+      const now = new Date();
+      let y = now.getFullYear();
+      if (new Date(y, month - 1, day) - now < -183 * 24 * 60 * 60 * 1000) y++;
+      return y;
+    }
+
+    // 한 줄이 날짜 줄이면 "2026-12-12"를, 아니면 null을 돌려줘요
+    function parseDateLine(line) {
+      const s = line.replace(/^#+\s*/, "").trim();
+      let y, m, d, rest;
+      let match;
+      if ((match = s.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?/))) {
+        [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+      } else if ((match = s.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일/))) {
+        [m, d] = [Number(match[1]), Number(match[2])];
+      } else if ((match = s.match(/^(\d{1,2})[./](\d{1,2})(?![\d.])/))) {
+        [m, d] = [Number(match[1]), Number(match[2])];
+      } else {
+        return null;
+      }
+      // 날짜 뒤에 요일 정도만 붙어 있어야 날짜 줄로 인정 ("1.5km 달리기" 같은 할 일과 구분)
+      rest = s.slice(match[0].length).replace(/[()\s,·:-]/g, "").replace(/^(월|화|수|목|금|토|일)(요일)?/, "").replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*/i, "");
+      if (rest.length > 0) return null;
+      if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+      if (!y) y = inferYear(m, d);
+      return toKey(new Date(y, m - 1, d));
+    }
+
+    // 할 일 줄 앞의 기호들( - [ ], - [x], •, 1. 등)을 떼고, 완료 여부도 알아내요
+    function cleanTaskLine(line) {
+      let s = line.trim();
+      const done = /^([-*•]\s*)?\[[xX]\]/.test(s) || /^[☑✅]/.test(s);
+      s = s
+        .replace(/^[-*•]\s*\[[ xX]?\]\s*/, "")
+        .replace(/^\[[ xX]?\]\s*/, "")
+        .replace(/^[☐☑✅⬜]\s*/, "")
+        .replace(/^[-*•]\s+/, "")
+        .replace(/^\d+[.)]\s+/, "")
+        .replace(/^#+\s*/, "")
+        .trim();
+      return { text: s, done };
+    }
+
+    // 붙여넣은 글 전체 → [{date, text, cat, done}, ...]
+    function parsePlan(raw) {
+      const items = [];
+      let date = null;
+      let sectionCat = null;   // "공부" 같은 줄 아래에 있으면 그 카테고리
+      for (const rawLine of raw.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+
+        const d = parseDateLine(line);
+        if (d) { date = d; sectionCat = null; continue; }
+        if (!date) continue;   // 첫 날짜가 나오기 전의 줄(페이지 제목 등)은 무시
+
+        const bare = line.replace(/^#+\s*/, "").replace(/[:：]$/, "").trim();
+        const catKey = Object.keys(CATS).find((k) => bare === CATS[k].ko || bare.toUpperCase() === CATS[k].code);
+        if (catKey) { sectionCat = catKey; continue; }
+
+        const { text, done } = cleanTaskLine(line);
+        if (!text) continue;
+        const cat = explicitCat(text) || sectionCat || guessCat(text);
+        const clean = text.replace(TAG_RE, "").trim() || text;
+        // 붙여넣은 글 안에서 같은 날짜에 같은 할 일이 또 나오면 한 번만
+        if (items.some((it) => it.date === date && it.text === clean)) continue;
+        items.push({ date, text: clean, cat, done });
+      }
+      return items;
+    }
+
+    // 이미 같은 날짜에 같은 할 일이 있으면 건너뛰어요
+    function isDuplicate(item) {
+      return tasks.some((t) => t.date === item.date && t.text === item.text);
+    }
+
+    let pendingImport = [];
+
+    function updateImportPreview() {
+      pendingImport = parsePlan($("importText").value);
+      const box = $("importPreview");
+      if (pendingImport.length === 0) {
+        box.innerHTML = $("importText").value.trim()
+          ? `<span class="down">날짜 줄을 찾지 못했어요. "12월 12일" 같은 줄 아래에 할 일을 적어주세요.</span>`
+          : "";
+        $("importConfirm").disabled = true;
+        return;
+      }
+      // 날짜별로 묶어서 보여주기
+      const byDate = {};
+      for (const it of pendingImport) (byDate[it.date] ||= []).push(it);
+      const lines = Object.keys(byDate).sort().map((date) => {
+        const its = byDate[date];
+        const fresh = its.filter((it) => !isDuplicate(it)).length;
+        const cats = Object.keys(CATS)
+          .map((k) => [CATS[k].code, its.filter((it) => it.cat === k).length])
+          .filter(([, n]) => n > 0)
+          .map(([code, n]) => code + " " + n)
+          .join(" · ");
+        const dup = its.length - fresh;
+        return `<span style="color:var(--amber)">${date} ${weekday(date)}</span>  ${its.length}건 (${cats})${dup ? ` <span class="flat">중복 ${dup}건 제외</span>` : ""}`;
+      });
+      box.innerHTML = "PREVIEW\n" + lines.join("\n");
+      $("importConfirm").disabled = pendingImport.every(isDuplicate);
+    }
+
+    function confirmImport() {
+      let added = 0;
+      for (const it of pendingImport) {
+        if (isDuplicate(it)) continue;
+        tasks.push({ id: makeId(), ...it });
+        added++;
+      }
+      const skipped = pendingImport.length - added;
+      $("importText").value = "";
+      pendingImport = [];
+      render();
+      $("importPreview").innerHTML = `<span class="up">✓ ${added}건 가져왔어요</span>${skipped ? ` <span class="flat">(중복 ${skipped}건 건너뜀)</span>` : ""}`;
+      $("importConfirm").disabled = true;
+      console.log("노션에서 가져옴:", added, "건");
+    }
+
+    // =====================================================
+    // 10) 버튼과 키보드 연결
+    // =====================================================
+    $("addBtn").addEventListener("click", addTask);
+    $("taskInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) addTask();   // isComposing: 한글 조합 중 Enter는 무시
+    });
+
+    $("catButtons").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      selectedCat = btn.dataset.cat;
+      renderCatButtons();
+    });
+
+    // 목록 안의 버튼들은 목록 하나에만 연결 (2주차 계산기에서 배운 방법)
+    $("rows").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const id = btn.closest(".row").dataset.id;
+      if (btn.dataset.action === "toggle") toggleTask(id);
+      if (btn.dataset.action === "delete") deleteTask(id);
+    });
+
+    $("prevDay").addEventListener("click", () => { viewDate = shiftKey(viewDate, -1); render(); });
+    $("nextDay").addEventListener("click", () => { viewDate = shiftKey(viewDate, 1); render(); });
+    $("todayBtn").addEventListener("click", () => { viewDate = todayKey(); render(); });
+
+    $("importToggle").addEventListener("click", () => {
+      $("importPanel").classList.toggle("open");
+      if ($("importPanel").classList.contains("open")) $("importText").focus();
+    });
+    $("importCancel").addEventListener("click", () => $("importPanel").classList.remove("open"));
+    $("importText").addEventListener("input", updateImportPreview);
+    $("importConfirm").addEventListener("click", confirmImport);
+
+    $("overlay").addEventListener("click", () => $("overlay").classList.remove("show"));
+
+    // 시계 (1초마다)
+    function tickClock() {
+      $("clock").textContent = new Date().toTimeString().slice(0, 8);
+    }
+    setInterval(tickClock, 1000);
+    tickClock();
+
+    renderCatButtons();
+    render();
+  </script>
+</body>
+</html>
