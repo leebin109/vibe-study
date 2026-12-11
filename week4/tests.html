@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TODO TERMINAL · 자동 테스트</title>
+  <style>
+    /* 앱과 같은 터미널 느낌. 초록 = 통과, 빨강 = 실패 */
+    :root { --bg: #0a0e14; --text: #d6dde6; --dim: #6b7785; --up: #00d26a; --down: #ff4d4f; --amber: #ffb000; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); font: 14px/1.5 ui-monospace, Consolas, monospace; }
+    h1 { font-size: 16px; color: var(--amber); margin: 0 0 8px; }
+    #summary { font-size: 15px; padding: 10px; border: 1px solid var(--dim); white-space: pre-wrap; margin: 0 0 12px; }
+    #summary.pass { border-color: var(--up); color: var(--up); }
+    #summary.fail { border-color: var(--down); color: var(--down); }
+    h2 { font-size: 13px; color: var(--dim); margin: 14px 0 4px; }
+    .t { padding: 1px 0; }
+    .ok { color: var(--up); }
+    .bad { color: var(--down); }
+    .why { color: var(--dim); margin-left: 2.2em; display: block; }
+    button { font: inherit; background: none; color: var(--amber); border: 1px solid var(--amber); padding: 4px 10px; cursor: pointer; }
+    /* 앱을 띄우는 안쪽 창. 테스트 중에만 보이고 끝나면 지워요 */
+    iframe { width: 375px; height: 300px; border: 1px solid var(--dim); margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>TODO TERMINAL · 자동 테스트</h1>
+  <pre id="summary">준비 중...</pre>
+  <button id="rerun" disabled>다시 실행</button>
+  <div id="results"></div>
+
+<script>
+// =====================================================
+// 자동 테스트 페이지
+// - 앱(index.html)을 안쪽 창(iframe)에 띄우고, 사람이 누르듯 누르고 결과를 확인해요.
+// - 인터넷은 쓰지 않아요: 날씨, Supabase, 노션 서버 함수는 전부 "가짜 응답"이에요.
+// - 내 컴퓨터(localhost)나 파일로 열었을 때만 돌아요. 배포 사이트에서는 거부해요.
+// - 저장소(localStorage)를 백업해 두고, 끝나면 원래대로 되돌려요.
+// =====================================================
+
+// ----- 안전장치 1: 어디서 열었는지 확인 -----
+function isSafePlace(loc) {
+  return loc.protocol === "file:" || ["localhost", "127.0.0.1", "[::1]"].includes(loc.hostname);
+}
+
+// ----- 안전장치 2: 저장소 백업과 복원 -----
+// 테스트가 중간에 멈춰도 다음에 열 때 되돌릴 수 있게 sessionStorage에도 백업해 둬요.
+const BACKUP_KEY = "todo-terminal-test-backup";
+function backupStorage() {
+  const saved = sessionStorage.getItem(BACKUP_KEY);
+  if (saved) restoreStorage();           // 지난번에 중간에 멈췄으면 먼저 되돌리기
+  const copy = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    copy[k] = localStorage.getItem(k);
+  }
+  sessionStorage.setItem(BACKUP_KEY, JSON.stringify(copy));
+  return copy;
+}
+function restoreStorage() {
+  const copy = JSON.parse(sessionStorage.getItem(BACKUP_KEY) || "null");
+  if (!copy) return;
+  localStorage.clear();
+  for (const k in copy) localStorage.setItem(k, copy[k]);
+  sessionStorage.removeItem(BACKUP_KEY);
+}
+
+// ----- 날짜 도우미 (앱과 같은 방식) -----
+function dayKey(addDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + addDays);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// =====================================================
+// 가짜 인터넷: 앱이 fetch를 부르면 여기로 와요
+// =====================================================
+const T = (window.__T = {
+  errors: [],         // 앱 콘솔에 찍힌 에러
+  requests: [],       // 앱이 부른 주소들
+  weather: "ok",      // "ok" 정상 / "fail" 인터넷 끊김
+  rainToday: 10,      // 오늘 강수 확률
+  offline: false,     // true면 Supabase도 끊김
+  server: null,       // 가짜 Supabase
+  notion: null,       // 가짜 노션 서버 함수 응답 { status, body }
+});
+
+function newServer() {
+  return {
+    users: { "tester@example.com": "fake-pass-123" },   // 가짜 서버의 가짜 계정 (진짜 비밀번호 아님)
+    rows: {},             // id → 할 일 한 줄
+    revoked: false,       // true면 로그인 표를 거절 (401)
+    refreshFails: false,  // true면 새 표 받기도 실패
+  };
+}
+
+function reply(status, body) {
+  return new Response(status === 204 ? null : JSON.stringify(body), {
+    status, headers: { "Content-Type": "application/json" },
+  });
+}
+
+function fakeWeather() {
+  const days = [0, 1, 2, 3, 4, 5, 6].map(dayKey);
+  return {
+    current: { temperature_2m: 4.8, apparent_temperature: 2, weather_code: 0 },
+    daily: {
+      time: days,
+      weather_code: days.map(() => 0),
+      temperature_2m_max: days.map(() => 7),
+      temperature_2m_min: days.map(() => 1),
+      apparent_temperature_max: days.map(() => 5),
+      apparent_temperature_min: days.map(() => -1),
+      precipitation_probability_max: days.map((_, i) => (i === 0 ? T.rainToday : 10)),
+    },
+  };
+}
+function fakeAir() {
+  return { current: { pm10: 20, pm2_5: 20 }, hourly: { time: [dayKey(0) + "T00:00"], pm10: [20], pm2_5: [20] } };
+}
+
+T.fetch = async function (url, opts) {
+  T.requests.push(url);
+  await sleep(5);                                    // 진짜 인터넷처럼 아주 잠깐 기다리기
+  const method = (opts.method || "GET").toUpperCase();
+  const body = opts.body ? JSON.parse(opts.body) : null;
+  const auth = (opts.headers && opts.headers.Authorization) || "";
+
+  // 날씨 (Open-Meteo)
+  if (url.includes("open-meteo.com")) {
+    if (T.weather === "fail") throw new TypeError("Failed to fetch");
+    return reply(200, url.includes("air-quality") ? fakeAir() : fakeWeather());
+  }
+
+  // Supabase
+  if (url.includes("supabase.co")) {
+    if (T.offline) throw new TypeError("Failed to fetch");
+    const S = T.server;
+    const path = url.replace(/^https:\/\/[^/]+/, "");
+
+    if (path.startsWith("/auth/v1/token?grant_type=password")) {
+      if (S.users[body.email] !== body.password) return reply(400, { error_description: "Invalid login credentials" });
+      return reply(200, { access_token: "fake-at", refresh_token: "fake-rt", expires_in: 3600, user: { id: "u1", email: body.email } });
+    }
+    if (path.startsWith("/auth/v1/token?grant_type=refresh_token")) {
+      if (S.refreshFails) return reply(400, { error_description: "Invalid Refresh Token" });
+      S.revoked = false;
+      return reply(200, { access_token: "fake-at2", refresh_token: "fake-rt2", expires_in: 3600, user: { id: "u1", email: "tester@example.com" } });
+    }
+    if (path.startsWith("/auth/v1/logout")) return reply(204);
+
+    if (!auth.startsWith("Bearer ") || S.revoked) return reply(401, { message: "JWT expired" });
+
+    if (path.startsWith("/rest/v1/tasks") && method === "GET") return reply(200, Object.values(S.rows));
+    if (path.startsWith("/rest/v1/tasks") && method === "POST") {
+      body.forEach((r) => { S.rows[r.id] = r; });    // 있으면 고치고 없으면 넣기 (upsert)
+      return reply(201, null);
+    }
+    if (path.startsWith("/functions/v1/notion-plan")) {
+      const n = T.notion || { status: 200, body: { text: "" } };
+      return reply(n.status, n.body);
+    }
+    return reply(404, { message: "fake server: unknown " + path });
+  }
+
+  T.errors.push("예상하지 못한 인터넷 요청: " + url);
+  throw new TypeError("blocked in tests");
+};
+
+// 앱보다 먼저 실행돼서 fetch, 위치, 서비스 워커를 가짜로 바꾸고 에러를 모으는 코드
+const STUB = `<script>
+(function () {
+  var T = parent.__T;
+  window.fetch = function (u, o) { return T.fetch(String(u), o || {}); };
+  Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition: function (ok, fail) { fail({ code: 1 }); } } });
+  Object.defineProperty(navigator, "serviceWorker", { value: { register: function () { return Promise.resolve({ scope: "test" }); } } });
+  window.addEventListener("error", function (e) { T.errors.push(e.message); });
+  window.addEventListener("unhandledrejection", function (e) { T.errors.push("Uncaught (in promise) " + (e.reason && e.reason.message)); });
+  var ce = console.error;
+  console.error = function () { T.errors.push(Array.prototype.map.call(arguments, String).join(" ")); ce.apply(console, arguments); };
+})();
+<\/script>`;
+
+// =====================================================
+// 앱 열기
+// =====================================================
+let APP_HTML = "";
+let frame = null;
+
+function loadAppSource() {
+  // 파일로 열었을 때도 되게 fetch 대신 XMLHttpRequest를 써요
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("GET", "index.html?t=" + Date.now());
+    x.onload = () => resolve(x.responseText);
+    x.onerror = () => reject(new Error("index.html을 읽지 못했어요"));
+    x.send();
+  });
+}
+
+function closeApp() {
+  if (frame) frame.remove();
+  frame = null;
+}
+
+// opts.keep: 저장소를 그대로 두고 다시 열기 (폰에서 앱을 다시 여는 것처럼)
+// opts.storage: 열기 전에 넣어 둘 저장 데이터
+async function openApp(opts = {}) {
+  closeApp();
+  if (!opts.keep) localStorage.clear();
+  for (const k in opts.storage || {}) {
+    const v = opts.storage[k];
+    localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
+  }
+  T.errors = [];
+  T.requests = [];
+  T.weather = opts.weather || "ok";
+  T.rainToday = opts.rainToday ?? 10;
+  T.offline = false;
+  T.server = opts.server || (opts.keep && T.server) || newServer();
+  T.notion = null;
+
+  const base = new URL("index.html", location.href).href;
+  frame = document.createElement("iframe");
+  frame.srcdoc = APP_HTML.replace("<head>", `<head><base href="${base}">${STUB}`);
+  const loaded = new Promise((r) => (frame.onload = r));
+  document.body.appendChild(frame);
+  await loaded;
+  const win = frame.contentWindow;
+  await waitFor(() => win.eval("wxStatus") !== "loading", "날씨 받기가 끝나지 않음");
+  if (win.eval("sync.session")) await waitFor(() => !win.eval("syncing"), "첫 동기화가 끝나지 않음");
+  return win;
+}
+
+// 조건이 맞을 때까지 기다려요 (최대 ms). 안 맞으면 실패
+async function waitFor(fn, why, ms = 5000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { if (fn()) return; } catch (e) { /* 아직 준비 전 */ }
+    await sleep(20);
+  }
+  throw new Error("시간 초과: " + why);
+}
+
+// ----- 앱 조작 도우미 -----
+const el = (win, id) => win.document.getElementById(id);
+const text = (win, id) => el(win, id).textContent;
+const click = (win, id) => el(win, id).click();
+function rows(win) { return [...win.document.querySelectorAll("#rows .row")]; }
+function addTask(win, t, cat) {
+  if (cat) win.document.querySelector(`[data-cat="${cat}"]`).click();
+  el(win, "taskInput").value = t;
+  click(win, "addBtn");
+}
+function rowButton(win, t, action) {
+  const row = rows(win).find((r) => r.querySelector(".text").textContent === t);
+  if (!row) throw new Error(`"${t}" 줄이 없어요`);
+  row.querySelector(`[data-action="${action}"]`).click();
+}
+function stored(win) { return JSON.parse(localStorage.getItem("todo-terminal-v1") || "[]"); }
+function syncedSession() {
+  return {
+    session: { access_token: "fake-at", refresh_token: "fake-rt", expires_at: Date.now() + 3600e3, user_id: "u1", email: "tester@example.com" },
+    stamps: {}, dirty: {}, deleted: {}, lastSync: 0,
+  };
+}
+function task(id, t, cat = "study", date = dayKey(0), done = false) { return { id, text: t, cat, date, done }; }
+function savedWeather(rain = 10) {
+  return {
+    place: "서울", fetchedAt: Date.now() - 3600e3,
+    current: { temp: 3, feels: 1, code: 0 },
+    daily: { [dayKey(0)]: { code: 0, max: 7, min: 1, feelsMax: 5, feelsMin: -1, rain } },
+    air: { current: { pm10: 20, pm25: 20 }, daily: {} },
+  };
+}
+
+// ----- 확인 도우미 -----
+function check(ok, msg) { if (!ok) throw new Error(msg); }
+function same(got, want, what) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g !== w) throw new Error(`${what}: ${w} 이어야 하는데 ${g}`);
+}
+function noErrors() { check(T.errors.length === 0, "콘솔 에러: " + T.errors.join(" | ")); }
+
+// =====================================================
+// 테스트 목록
+// =====================================================
+const TESTS = [];
+const test = (group, name, fn) => TESTS.push({ group, name, fn });
+
+// ---------- 1) 도우미 ----------
+test("1 도우미", "날짜 계산: 달·해가 바뀌는 날", async () => {
+  const w = await openApp();
+  same(w.shiftKey("2026-12-31", 1), "2027-01-01", "12/31 다음 날");
+  same(w.shiftKey("2027-03-01", -1), "2027-02-28", "3/1 전날");
+  same(w.weekday("2026-12-11"), "FRI", "요일");
+});
+test("1 도우미", "escapeHTML: 위험한 글자를 바꿈", async () => {
+  const w = await openApp();
+  same(w.escapeHTML(`<b>"&'`), "&lt;b&gt;&quot;&amp;&#39;", "바꾼 결과");
+});
+test("1 도우미", "카테고리 추측", async () => {
+  const w = await openApp();
+  same([w.guessCat("영어 단어"), w.guessCat("헬스 1시간"), w.guessCat("빨래")], ["study", "gym", "life"], "추측");
+});
+test("1 도우미", "미세먼지 등급 경계값", async () => {
+  const w = await openApp();
+  const g = (t, v) => w.pmGrade(t, v).name;
+  same([g("pm10", 30), g("pm10", 31), g("pm10", 80), g("pm10", 81), g("pm10", 151)], ["좋음", "보통", "보통", "나쁨", "매우나쁨"], "PM10");
+  same([g("pm25", 15), g("pm25", 16), g("pm25", 15.4), g("pm25", 76)], ["좋음", "보통", "좋음", "매우나쁨"], "PM2.5");
+});
+
+// ---------- 2) 노션 붙여넣기 해석 ----------
+test("2 붙여넣기 해석", "날짜 4가지 모양", async () => {
+  const w = await openApp();
+  const items = w.parsePlan("2026-12-20\n- a 일\n12월 21일 (월)\n- b 일\n12/22\n- c 일\n2026년 12월 23일\n- d 일");
+  same(items.map((i) => i.date), ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"], "날짜");
+});
+test("2 붙여넣기 해석", "[x] 완료, [공부] 태그, 카테고리 구역", async () => {
+  const w = await openApp();
+  const items = w.parsePlan("2026-12-20\n- [x] 영어 단어\n- [ ] [공부] 산책 리뷰\n운동\n- [ ] 빨래 개기");
+  same(items.map((i) => [i.text, i.cat, i.done]), [["영어 단어", "study", true], ["산책 리뷰", "study", false], ["빨래 개기", "gym", false]], "결과");
+});
+test("2 붙여넣기 해석", '"1.5km 달리기"는 날짜가 아님, 첫 날짜 앞 줄 무시, 같은 줄 한 번만', async () => {
+  const w = await openApp();
+  const items = w.parsePlan("페이지 제목\n- 무시될 줄\n2026-12-20\n- 1.5km 달리기\n- 1.5km 달리기\n13/40");
+  same(items.map((i) => [i.date, i.text]), [["2026-12-20", "1.5km 달리기"], ["2026-12-20", "13/40"]], "결과");
+});
+
+// ---------- 3) 할 일 ----------
+test("3 할 일", "추가: ADD 버튼, Enter, 빈 칸 무시, 카테고리", async () => {
+  const w = await openApp();
+  addTask(w, "   ");
+  same(rows(w).length, 0, "빈 칸 추가 후 줄 수");
+  addTask(w, "책 읽기");
+  el(w, "taskInput").value = "스쿼트";
+  w.document.querySelector('[data-cat="gym"]').click();
+  el(w, "taskInput").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
+  same(rows(w).map((r) => r.querySelector(".tag").textContent), ["STUDY", "GYM"], "카테고리 태그");
+  same(text(w, "listCount"), "2건", "건수");
+  noErrors();
+});
+test("3 할 일", "체크 → INDEX, 전부 완료 → MARKET CLOSED", async () => {
+  const w = await openApp();
+  addTask(w, "하나");
+  addTask(w, "둘");
+  rowButton(w, "하나", "toggle");
+  same(text(w, "idxValue"), "50.0%", "INDEX");
+  same(text(w, "statDone"), "1", "FILLED");
+  rowButton(w, "둘", "toggle");
+  same(text(w, "idxValue"), "100.0%", "INDEX");
+  same(text(w, "marketState"), "● CLOSED", "시장 상태");
+  check(el(w, "overlay").classList.contains("show"), "축하 화면이 안 떴어요");
+  noErrors();
+});
+test("3 할 일", "삭제", async () => {
+  const w = await openApp();
+  addTask(w, "지울 일");
+  addTask(w, "남길 일");
+  rowButton(w, "지울 일", "delete");
+  same(rows(w).map((r) => r.querySelector(".text").textContent), ["남길 일"], "남은 줄");
+});
+test("3 할 일", "입력한 HTML은 글자로만 보임 (안전)", async () => {
+  const w = await openApp();
+  addTask(w, `<img src=x onerror="parent.__T.hacked=1">`);
+  await sleep(50);
+  check(!el(w, "rows").querySelector("img"), "img 태그가 진짜로 만들어졌어요");
+  check(!T.hacked, "글 안의 코드가 실행됐어요");
+});
+test("3 할 일", "날짜 이동: 다음날 → TODAY", async () => {
+  const w = await openApp();
+  addTask(w, "오늘 일");
+  click(w, "nextDay");
+  check(text(w, "dateLabel").startsWith(dayKey(1)), "다음날로 안 바뀜: " + text(w, "dateLabel"));
+  check(text(w, "rows").includes("NO POSITIONS"), "다음날 목록이 비어 있지 않아요");
+  click(w, "todayBtn");
+  same(rows(w).length, 1, "오늘로 돌아온 뒤 줄 수");
+});
+test("3 할 일", "가져오기: 미리보기 → 가져오기 → 두 번째는 중복 제외", async () => {
+  const w = await openApp();
+  const plan = `${dayKey(1)}\n- [ ] 영어 단어\n- [x] 헬스`;
+  click(w, "importToggle");
+  el(w, "importText").value = plan;
+  el(w, "importText").dispatchEvent(new w.Event("input"));
+  check(text(w, "importPreview").includes("2건"), "미리보기: " + text(w, "importPreview"));
+  click(w, "importConfirm");
+  same(stored().filter((t) => t.date === dayKey(1)).length, 2, "가져온 개수");
+  el(w, "importText").value = plan;
+  el(w, "importText").dispatchEvent(new w.Event("input"));
+  check(text(w, "importPreview").includes("중복 2건 제외"), "중복 표시: " + text(w, "importPreview"));
+  check(el(w, "importConfirm").disabled, "중복뿐인데 가져오기 버튼이 눌려요");
+  noErrors();
+});
+
+// ---------- 4) 저장 ----------
+test("4 저장", "저장 키와 할 일 모양이 그대로", async () => {
+  const w = await openApp();
+  addTask(w, "모양 확인");
+  const saved = stored();
+  same(saved.length, 1, "저장된 개수");
+  same(Object.keys(saved[0]).sort(), ["cat", "date", "done", "id", "text"], "할 일 모양");
+});
+test("4 저장", "저장된 데이터로 다시 열기 (7주차 버그)", async () => {
+  let w = await openApp();
+  addTask(w, "다시 열어도 있어야 함");
+  w = await openApp({ keep: true });                 // 날씨까지 저장된 상태로 다시 열기
+  check(localStorage.getItem("todo-terminal-weather"), "날씨가 저장되지 않았어요");
+  same(rows(w).map((r) => r.querySelector(".text").textContent), ["다시 열어도 있어야 함"], "다시 연 뒤 목록");
+  noErrors();
+});
+test("4 저장", "망가진 저장 데이터여도 빈 목록으로 열림", async () => {
+  const w = await openApp({ storage: { "todo-terminal-v1": "{망가짐", "todo-terminal-sync": "[[[" } });
+  same(rows(w).length, 0, "줄 수");
+  addTask(w, "새로 시작");
+  same(rows(w).length, 1, "추가 후 줄 수");
+});
+
+// ---------- 5) 날씨 ----------
+test("5 날씨", "가짜 날씨와 미세먼지가 보임", async () => {
+  const w = await openApp();
+  check(text(w, "wxLine").includes("4.8°C") && text(w, "wxLine").includes("서울"), "날씨 줄: " + text(w, "wxLine"));
+  check(text(w, "aqLine").includes("PM10") && text(w, "aqLine").includes("좋음"), "미세먼지 줄: " + text(w, "aqLine"));
+  noErrors();
+});
+test("5 날씨", "비 70% 이상인 날 운동에만 ☔ 실내 추천", async () => {
+  const w = await openApp({ rainToday: 80 });
+  addTask(w, "러닝", "gym");
+  addTask(w, "복습", "study");
+  const tip = (t) => rows(w).find((r) => r.textContent.includes(t)).textContent.includes("실내 추천");
+  check(tip("러닝"), "운동에 ☔ 표시가 없어요");
+  check(!tip("복습"), "공부에도 ☔ 표시가 붙었어요");
+});
+test("5 날씨", "인터넷이 끊기면 DELAYED (저장된 날씨)", async () => {
+  const w = await openApp({ weather: "fail", storage: { "todo-terminal-weather": savedWeather() } });
+  check(text(w, "wxLine").includes("DELAYED"), "날씨 줄: " + text(w, "wxLine"));
+});
+test("5 날씨", "인터넷도 저장된 날씨도 없으면 '연결 안 됨'", async () => {
+  const w = await openApp({ weather: "fail" });
+  check(text(w, "wxLine").includes("연결 안 됨"), "날씨 줄: " + text(w, "wxLine"));
+});
+test("5 날씨", "망가진 날씨 데이터여도 할 일은 동작", async () => {
+  const broken = { place: "서울", fetchedAt: Date.now(), current: {}, daily: { [dayKey(0)]: { rain: 10 } } };
+  const w = await openApp({ weather: "fail", storage: { "todo-terminal-weather": broken } });
+  addTask(w, "날씨가 망가져도");
+  rowButton(w, "날씨가 망가져도", "toggle");
+  same(text(w, "idxValue"), "100.0%", "INDEX");
+});
+
+// ---------- 6) 동기화 (가짜 서버) ----------
+test("6 동기화", "로그아웃 상태: ☁ LOGIN, 서버 요청 없음", async () => {
+  const w = await openApp();
+  addTask(w, "혼자 쓰기");
+  await sleep(1700);
+  same(text(w, "syncBtn"), "☁ LOGIN", "버튼");
+  check(!T.requests.some((u) => u.includes("supabase")), "로그인 안 했는데 서버에 요청했어요");
+});
+test("6 동기화", "틀린 비밀번호 → 쉬운 안내", async () => {
+  const w = await openApp();
+  click(w, "syncBtn");
+  el(w, "syncEmail").value = "tester@example.com";
+  el(w, "syncPass").value = "wrong-pass";
+  click(w, "syncMain");
+  await waitFor(() => text(w, "syncMsg").includes("맞지 않아요"), "안내: " + text(w, "syncMsg"));
+});
+test("6 동기화", "첫 로그인: 기기의 할 일을 전부 올림, 비밀번호는 저장 안 함", async () => {
+  const w = await openApp({ storage: { "todo-terminal-v1": [task("a1", "기존 일 1"), task("a2", "기존 일 2")] } });
+  click(w, "syncBtn");
+  el(w, "syncEmail").value = "tester@example.com";
+  el(w, "syncPass").value = "fake-pass-123";
+  click(w, "syncMain");
+  await waitFor(() => /^☁ \d\d:\d\d$/.test(text(w, "syncBtn")), "동기화 완료 표시: " + text(w, "syncBtn"));
+  same(Object.keys(T.server.rows).sort(), ["a1", "a2"], "서버에 올라간 할 일");
+  same(el(w, "syncPass").value, "", "비밀번호 칸");
+  check(!JSON.stringify({ ...localStorage }).includes("fake-pass-123"), "비밀번호가 저장소에 남았어요");
+  noErrors();
+});
+test("6 동기화", "오프라인 → ☁ OFF → 다시 연결되면 올림", async () => {
+  const w = await openApp({ storage: { "todo-terminal-sync": syncedSession() } });
+  T.offline = true;
+  addTask(w, "지하철에서 추가");
+  await waitFor(() => text(w, "syncBtn") === "☁ OFF", "OFF 표시: " + text(w, "syncBtn"));
+  T.offline = false;
+  w.dispatchEvent(new w.Event("online"));
+  await waitFor(() => Object.values(T.server.rows).some((r) => r.text === "지하철에서 추가"), "다시 연결 후 서버에 안 올라감");
+});
+test("6 동기화", "다른 기기에서 바꾼 것 받기 + 지우면 서버에도 지움 표시", async () => {
+  const server = newServer();
+  server.rows.p1 = { id: "p1", text: "폰에서 추가", cat: "life", date: dayKey(0), done: false, deleted: false, updated_at: new Date().toISOString() };
+  const w = await openApp({ server, storage: { "todo-terminal-sync": syncedSession() } });
+  await waitFor(() => rows(w).some((r) => r.textContent.includes("폰에서 추가")), "다른 기기 할 일이 안 보여요");
+  rowButton(w, "폰에서 추가", "delete");
+  await waitFor(() => T.server.rows.p1.deleted === true, "서버에 지움 표시가 안 됨");
+});
+test("6 동기화", "무효 로그인 → 자동 로그아웃, 할 일은 그대로", async () => {
+  const w = await openApp({ storage: { "todo-terminal-v1": [task("k1", "남아야 할 일")], "todo-terminal-sync": syncedSession() } });
+  T.server.revoked = true;
+  T.server.refreshFails = true;
+  w.dispatchEvent(new w.Event("online"));
+  await waitFor(() => text(w, "syncBtn") === "☁ LOGIN", "로그아웃 안 됨: " + text(w, "syncBtn"));
+  check(text(w, "syncMsg").includes("만료"), "안내: " + text(w, "syncMsg"));
+  same(rows(w).length, 1, "할 일 줄 수");
+});
+
+// ---------- 7) 노션 버튼 ----------
+test("7 노션 버튼", "로그인 안 하면 숨김, 로그인하면 보임", async () => {
+  let w = await openApp();
+  same(el(w, "notionRow").style.display, "none", "로그아웃 상태");
+  w = await openApp({ storage: { "todo-terminal-sync": syncedSession() } });
+  same(el(w, "notionRow").style.display, "", "로그인 상태");
+});
+test("7 노션 버튼", "불러오기 → 미리보기", async () => {
+  const w = await openApp({ storage: { "todo-terminal-sync": syncedSession() } });
+  T.notion = { status: 200, body: { kind: "calendar", text: `${dayKey(2)}\n공부\n- [ ] 미적분\n- [x] 영어` } };
+  click(w, "importToggle");
+  click(w, "notionFetch");
+  await waitFor(() => text(w, "importPreview").includes(dayKey(2)), "미리보기: " + text(w, "importPreview"));
+  check(text(w, "importPreview").includes("STUDY 2"), "카테고리: " + text(w, "importPreview"));
+  same(text(w, "notionFetch"), "⇩ NOTION에서 불러오기", "버튼 글자 복구");
+  noErrors();
+});
+test("7 노션 버튼", "실패 안내: 공유 안 됨, 함수 없음, 일정 없음", async () => {
+  const w = await openApp({ storage: { "todo-terminal-sync": syncedSession() } });
+  const cases = [
+    [{ status: 404, body: { code: "not_shared" } }, "연결(Connections)"],
+    [{ status: 404, body: { message: "Not found" } }, "notion-plan이 아직 없어요"],
+    [{ status: 200, body: { kind: "calendar", title: "캘린더", text: "" } }, "오늘 이후 일정이 없어요"],
+  ];
+  for (const [res, want] of cases) {
+    T.notion = res;
+    el(w, "importPreview").textContent = "";
+    click(w, "notionFetch");
+    await waitFor(() => text(w, "importPreview").includes(want), `"${want}" 안내가 안 나옴: ` + text(w, "importPreview"));
+  }
+});
+
+// ---------- 8) 안전장치 ----------
+test("8 안전장치", "배포 사이트 주소에서는 실행 거부", async () => {
+  check(!isSafePlace(new URL("https://leebin109.github.io/vibe-study/week4/tests.html")), "배포 사이트에서 실행돼요");
+  check(isSafePlace(new URL("http://localhost:8123/week4/tests.html")), "localhost에서 거부돼요");
+});
+
+// =====================================================
+// 실행기
+// =====================================================
+async function runAll() {
+  $("rerun").disabled = true;
+  $("results").innerHTML = "";
+  setSummary("", "실행 중...");
+  const before = backupStorage();
+  const started = Date.now();
+  const results = [];
+  let group = "";
+  try {
+    APP_HTML = await loadAppSource();
+    for (const t of TESTS) {
+      if (t.group !== group) {
+        group = t.group;
+        $("results").insertAdjacentHTML("beforeend", `<h2>${group}</h2>`);
+      }
+      let error = null;
+      try { await t.fn(); } catch (e) { error = e.message || String(e); }
+      results.push({ ...t, error });
+      const div = document.createElement("div");
+      div.className = "t " + (error ? "bad" : "ok");
+      div.textContent = (error ? "✗ " : "✓ ") + t.name;
+      if (error) {
+        const why = document.createElement("span");
+        why.className = "why";
+        why.textContent = error;
+        div.appendChild(why);
+      }
+      $("results").appendChild(div);
+    }
+  } catch (e) {
+    results.push({ group: "준비", name: "앱 불러오기", error: e.message });
+  } finally {
+    closeApp();
+    restoreStorage();
+  }
+  // 마지막 확인: 저장소가 테스트 전과 똑같은지
+  const after = {};
+  for (let i = 0; i < localStorage.length; i++) after[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+  const restored = JSON.stringify(Object.entries(before).sort()) === JSON.stringify(Object.entries(after).sort());
+  results.push({ group: "8 안전장치", name: "테스트 후 저장소가 원래대로", error: restored ? null : "저장소 내용이 달라졌어요" });
+
+  const failed = results.filter((r) => r.error);
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+  const lines = failed.map((r) => `✗ [${r.group}] ${r.name}: ${r.error}`).join("\n");
+  setSummary(failed.length ? "fail" : "pass",
+    `RESULT: ${failed.length ? "FAIL" : "PASS"} ${results.length - failed.length}/${results.length} (${secs}초)` + (lines ? "\n" + lines : ""));
+  $("rerun").disabled = false;
+}
+
+function $(id) { return document.getElementById(id); }
+function setSummary(cls, msg) { $("summary").className = cls; $("summary").textContent = msg; }
+$("rerun").addEventListener("click", runAll);
+
+if (isSafePlace(location)) {
+  runAll();
+} else {
+  setSummary("fail", "RESULT: REFUSED 이 테스트는 내 컴퓨터(localhost)에서만 돌아요. 배포 사이트의 진짜 할 일을 지우면 안 되니까요.");
+}
+</script>
+</body>
+</html>

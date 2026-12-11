@@ -21,7 +21,7 @@ base=$(git rev-parse --verify -q origin/main >/dev/null && echo origin/main || e
 
 # 바뀐 앱 파일 (설명 문서 spec.md, CLAUDE.md는 앱이 아니라서 빼요)
 changed=$( { git diff --name-only "$base" -- week4 2>/dev/null; git ls-files --others --exclude-standard week4; } \
-  | grep -v -E '^week4/(spec\.md|CLAUDE\.md)$' | sort -u)
+  | grep -v -E '^week4/(spec\.md|CLAUDE\.md|tests\.html)$' | sort -u)
 [ -z "$changed" ] && exit 0
 
 old=$(git show "$base:week4/sw.js" 2>/dev/null | grep -o 'CACHE_NAME = "[^"]*"' | head -1)
