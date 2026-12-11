@@ -7,7 +7,7 @@
 // =====================================================
 
 // 앱 파일을 크게 바꿨을 때 이 이름의 숫자를 올리면, 예전 복사본을 지우고 새로 받아요
-const CACHE_NAME = "todo-terminal-v1";
+const CACHE_NAME = "todo-terminal-v2";
 
 // 오프라인에서도 열려야 하는 파일들
 const APP_FILES = [

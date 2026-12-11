@@ -36,6 +36,7 @@
       --up: #00d26a;      /* 상승 = 초록 */
       --down: #ff4d4f;    /* 하락 = 빨강 */
       --amber: #ffb000;   /* 강조 = 주황 */
+      --blue: #4fc3f7;    /* 7주차: 미세먼지 좋음, 비 알림 */
       --mono: "JetBrains Mono", "D2Coding", "SFMono-Regular", "Menlo", "Consolas", monospace;
     }
 
@@ -121,6 +122,28 @@
     }
     .stat .k { font-size: 10px; color: var(--dim); }
     .stat .v { font-size: 16px; font-weight: 700; }
+
+    /* ===== 7주차: 날씨와 미세먼지 칸 ===== */
+    .wx {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line);
+      font-size: 12px;
+      line-height: 1.8;
+      font-variant-numeric: tabular-nums;
+    }
+    .wx-line { display: flex; flex-wrap: wrap; gap: 0 10px; }
+    .wx .k { color: var(--dim); }
+    .wx-sync { color: var(--dim); }
+    .wx-delay { color: var(--amber); font-weight: 700; }
+    .rain-tip {
+      flex-shrink: 0;
+      padding: 2px 5px;
+      border: 1px dashed var(--blue);
+      border-radius: 3px;
+      color: var(--blue);
+      font-size: 10px;
+    }
 
     /* ===== 흐르는 티커 ===== */
     .ticker {
@@ -353,6 +376,11 @@
         <div class="stat"><div class="k">OPEN 남음</div><div class="v" id="statOpen">0</div></div>
         <div class="stat"><div class="k">STREAK 연속</div><div class="v" style="color: var(--amber)" id="statStreak">0일</div></div>
       </div>
+      <!-- 7주차: 날씨 한 줄 + 미세먼지 한 줄 -->
+      <div class="wx">
+        <div class="wx-line" id="wxLine"><span class="k">WX</span> <span class="wx-sync">LOADING...</span></div>
+        <div class="wx-line" id="aqLine"></div>
+      </div>
     </section>
 
     <!-- 흐르는 티커 -->
@@ -409,6 +437,10 @@
       life:  { code: "LIFE",  ko: "생활", emoji: "🏠", color: "#c792ea" },
     };
     const STORAGE_KEY = "todo-terminal-v1";
+    const WEATHER_KEY = "todo-terminal-weather";   // 7주차: 날씨는 할 일과 따로 저장
+    const SEOUL = { lat: 37.57, lon: 126.98 };       // 위치를 못 쓰면 서울
+    const RAIN_ALERT = 70;                           // 강수 확률이 이 % 이상이면 실내 운동 추천
+    const WX_REFRESH_MS = 30 * 60 * 1000;            // 30분마다 새로 받기
     const WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
     const $ = (id) => document.getElementById(id);
@@ -440,6 +472,8 @@
     let viewDate = todayKey();     // 지금 보고 있는 날짜
     let selectedCat = "study";     // 입력창에서 고른 카테고리
     let lastTickerHTML = "";       // 티커가 바뀔 때만 다시 그리려고 기억
+    let weather = loadWeather();   // 7주차: 마지막으로 받은 날씨 (없으면 null)
+    let wxStatus = "loading";      // "loading" 받는 중 / "live" 방금 받음 / "delayed" 인터넷이 안 돼서 예전 것
 
     // =====================================================
     // 4) 날짜 도우미
@@ -533,6 +567,7 @@
       $("statStreak").textContent = streakUntil(viewDate) + "일";
 
       renderSpark();
+      renderWeather();
       renderTicker(list);
       renderRows(list);
       saveTasks();
@@ -577,6 +612,9 @@
         const total = list.filter((t) => t.done).length;
         items.push(`<span class="tick" style="color:var(--amber)">TOTAL ${total}/${list.length}</span>`);
       }
+      // 7주차: 날씨도 티커에 함께 흘려요
+      const wxTick = weatherTickerText();
+      if (wxTick) items.push(`<span class="tick">${wxTick}</span>`);
       // 같은 내용을 두 번 붙여서, 절반만큼 흘러가면 처음으로 돌아가도 끊김이 없어요
       const html = items.join("") + items.join("");
       if (html !== lastTickerHTML) {
@@ -592,11 +630,14 @@
         $("rows").innerHTML = `<li class="empty">NO POSITIONS<br>위 입력창에서 할 일을 추가하거나<br>노션 계획을 가져와 보세요</li>`;
         return;
       }
+      const rainy = isRainyDay(viewDate);   // 7주차: 비 올 확률이 높은 날인지
       $("rows").innerHTML = list.map((t) => {
         const c = CATS[t.cat] || CATS.life;
+        const tip = rainy && t.cat === "gym" ? `<span class="rain-tip">☔ 실내 추천</span>` : "";
         return `<li class="row ${t.done ? "done" : ""}" data-id="${t.id}">
           <button class="check" data-action="toggle" title="완료 체크">${t.done ? "[x]" : "[ ]"}</button>
           <span class="text">${escapeHTML(t.text)}</span>
+          ${tip}
           <span class="tag" style="--c:${c.color}">${c.code}</span>
           <button class="del" data-action="delete" title="삭제">✕</button>
         </li>`;
@@ -893,6 +934,216 @@
           .catch((err) => console.warn("서비스 워커 등록 실패:", err));
       });
     }
+
+    // =====================================================
+    // 12) 7주차: 날씨와 미세먼지 (Open-Meteo)
+    //     비밀 키가 필요 없는 무료 API라서, 공개 사이트에서 바로 불러도 안전해요.
+    //     저장 모양: { place, fetchedAt, current: {temp, feels, code},
+    //                 daily: { "2026-12-11": {code, max, min, feelsMax, feelsMin, rain} },
+    //                 air: { current: {pm10, pm25}, daily: { "2026-12-11": {pm10, pm25} } } }
+    // =====================================================
+    function loadWeather() {
+      try {
+        return JSON.parse(localStorage.getItem(WEATHER_KEY));
+      } catch (e) {
+        return null;
+      }
+    }
+    function saveWeather() {
+      try {
+        localStorage.setItem(WEATHER_KEY, JSON.stringify(weather));
+      } catch (e) { /* 저장 못 해도 화면은 보여줘요 */ }
+    }
+
+    // 날씨 코드(WMO) → 아이콘
+    function wxIcon(code) {
+      if (code === 0) return "☀";
+      if (code <= 2) return "🌤";
+      if (code === 3) return "☁";
+      if (code <= 48) return "🌫";
+      if (code <= 67 || (code >= 80 && code <= 82)) return "🌧";
+      if (code <= 77 || code === 85 || code === 86) return "❄";
+      return "⛈";
+    }
+
+    // 미세먼지 등급 (환경부 기준). 반올림한 숫자로 판단해서 화면 숫자와 등급이 항상 맞아요.
+    function pmGrade(type, value) {
+      const limits = type === "pm10" ? [30, 80, 150] : [15, 35, 75];
+      const names = ["좋음", "보통", "나쁨", "매우나쁨"];
+      const colors = ["var(--blue)", "var(--up)", "var(--amber)", "var(--down)"];
+      const v = Math.round(value);
+      let i = limits.findIndex((limit) => v <= limit);
+      if (i === -1) i = 3;
+      return { value: v, name: names[i], color: colors[i] };
+    }
+
+    const deg = (n) => Math.round(n) + "°";
+
+    // 보고 있는 날짜의 비 확률이 기준 이상인지
+    function isRainyDay(key) {
+      const d = weather && weather.daily && weather.daily[key];
+      return !!d && d.rain !== null && d.rain >= RAIN_ALERT;
+    }
+
+    // 미세먼지: 오늘은 지금 값, 다른 날은 예보 중 가장 나쁜 값
+    function airFor(key) {
+      const air = weather && weather.air;
+      if (!air) return null;
+      if (key === todayKey() && air.current) return { ...air.current, label: "" };
+      if (air.daily && air.daily[key]) return { ...air.daily[key], label: "최고 " };
+      return null;
+    }
+
+    // 전광판 아래 날씨 두 줄
+    function renderWeather() {
+      const d = weather && weather.daily && weather.daily[viewDate];
+      const isToday = viewDate === todayKey();
+      let tag = "";
+      if (wxStatus === "loading") tag = `<span class="wx-sync">SYNC…</span>`;
+      if (wxStatus === "delayed" && weather) {
+        const t = new Date(weather.fetchedAt).toTimeString().slice(0, 5);
+        tag = `<span class="wx-delay">DELAYED ${t}</span>`;
+      }
+
+      // 1줄: 날씨
+      let line;
+      if (!weather) {
+        line = wxStatus === "loading" ? `<span class="wx-sync">LOADING...</span>` : `<span class="k">-- 연결 안 됨</span>`;
+        tag = "";
+      } else if (!d) {
+        line = `<span class="k">--</span>`;
+      } else {
+        const rainColor = d.rain >= RAIN_ALERT ? "var(--blue)" : "var(--text)";
+        const rain = d.rain === null ? "" : `<span style="color:${rainColor}">☔ ${d.rain}%</span>`;
+        if (isToday && weather.current) {
+          const c = weather.current;
+          line = `<span>${escapeHTML(weather.place)} ${wxIcon(c.code)} <b>${c.temp.toFixed(1)}°C</b></span>` +
+                 `<span class="k">체감 ${deg(c.feels)}</span>` +
+                 `<span>H ${deg(d.max)} L ${deg(d.min)}</span>` + rain;
+        } else {
+          line = `<span>${escapeHTML(weather.place)} ${wxIcon(d.code)} H ${deg(d.max)} L ${deg(d.min)}</span>` +
+                 `<span class="k">체감 ${deg(d.feelsMax)}/${deg(d.feelsMin)}</span>` + rain;
+        }
+      }
+      $("wxLine").innerHTML = `<span class="k">WX</span>${line}${tag}`;
+
+      // 2줄: 미세먼지
+      const a = weather ? airFor(viewDate) : null;
+      if (!weather) {
+        $("aqLine").innerHTML = "";
+      } else if (!a || a.pm10 === null || a.pm25 === null) {
+        $("aqLine").innerHTML = `<span class="k">PM --</span>`;
+      } else {
+        const g10 = pmGrade("pm10", a.pm10), g25 = pmGrade("pm25", a.pm25);
+        $("aqLine").innerHTML =
+          `<span class="k">${a.label}PM10</span><span style="color:${g10.color}">${g10.value} ${g10.name}</span>` +
+          `<span class="k">· PM2.5</span><span style="color:${g25.color}">${g25.value} ${g25.name}</span>`;
+      }
+    }
+
+    // 티커에 들어갈 짧은 날씨 글자 (없으면 빈칸)
+    function weatherTickerText() {
+      const d = weather && weather.daily && weather.daily[viewDate];
+      if (!d) return "";
+      const isToday = viewDate === todayKey() && weather.current;
+      let text = `<span style="color:var(--blue)">WX</span> ` +
+        (isToday ? weather.current.temp.toFixed(1) + "°C" : `H${deg(d.max)}/L${deg(d.min)}`);
+      if (d.rain !== null) text += ` ☔${d.rain}%`;
+      const a = airFor(viewDate);
+      if (a && a.pm25 !== null) {
+        const g = pmGrade("pm25", a.pm25);
+        text += ` · PM2.5 <span style="color:${g.color}">${g.name}</span>`;
+      }
+      return text;
+    }
+
+    // 폰 위치 묻기. 거부하거나 8초 안에 답이 없으면 서울.
+    // 좌표는 소수 둘째 자리(약 1km)까지만 써요. 정확한 집 위치까지 보낼 필요는 없으니까요.
+    function getPlace() {
+      return new Promise((resolve) => {
+        const seoul = { ...SEOUL, place: "서울" };
+        if (!("geolocation" in navigator)) return resolve(seoul);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({
+            lat: Math.round(pos.coords.latitude * 100) / 100,
+            lon: Math.round(pos.coords.longitude * 100) / 100,
+            place: "현재 위치",
+          }),
+          () => resolve(seoul),
+          { timeout: 8000, maximumAge: WX_REFRESH_MS }
+        );
+      });
+    }
+
+    async function getJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return res.json();
+    }
+
+    // 날씨 API 응답 → { current, daily }
+    function shapeWeather(j) {
+      const daily = {};
+      j.daily.time.forEach((day, i) => {
+        daily[day] = {
+          code: j.daily.weather_code[i],
+          max: j.daily.temperature_2m_max[i],
+          min: j.daily.temperature_2m_min[i],
+          feelsMax: j.daily.apparent_temperature_max[i],
+          feelsMin: j.daily.apparent_temperature_min[i],
+          rain: j.daily.precipitation_probability_max[i],
+        };
+      });
+      const c = j.current;
+      return { current: { temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code }, daily };
+    }
+
+    // 대기질 API 응답 → { current, daily(그날 가장 나쁜 값) }
+    function shapeAir(j) {
+      const daily = {};
+      j.hourly.time.forEach((time, i) => {
+        const day = time.slice(0, 10);
+        const pm10 = j.hourly.pm10[i], pm25 = j.hourly.pm2_5[i];
+        daily[day] = daily[day] || { pm10: null, pm25: null };
+        if (pm10 !== null) daily[day].pm10 = Math.max(daily[day].pm10 ?? 0, pm10);
+        if (pm25 !== null) daily[day].pm25 = Math.max(daily[day].pm25 ?? 0, pm25);
+      });
+      return { current: { pm10: j.current.pm10, pm25: j.current.pm2_5 }, daily };
+    }
+
+    async function refreshWeather() {
+      wxStatus = "loading";
+      render();
+      const p = await getPlace();
+      const base = `latitude=${p.lat}&longitude=${p.lon}&timezone=auto`;
+      // 두 API를 동시에 부르고, 하나가 실패해도 성공한 쪽은 써요
+      const [wx, air] = await Promise.allSettled([
+        getJSON(`https://api.open-meteo.com/v1/forecast?${base}&forecast_days=7` +
+          `&current=temperature_2m,apparent_temperature,weather_code` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max`),
+        getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?${base}&forecast_days=5` +
+          `&current=pm10,pm2_5&hourly=pm10,pm2_5`),
+      ]);
+
+      if (wx.status === "fulfilled") {
+        weather = { ...(weather || {}), ...shapeWeather(wx.value), place: p.place, fetchedAt: Date.now() };
+        if (air.status === "fulfilled") weather.air = shapeAir(air.value);
+        wxStatus = "live";
+        saveWeather();
+      } else {
+        wxStatus = "delayed";   // 인터넷이 안 되면 마지막으로 저장한 걸 보여줘요
+        console.warn("날씨를 받지 못했어요:", wx.reason);
+      }
+      render();
+    }
+
+    refreshWeather();
+    setInterval(refreshWeather, WX_REFRESH_MS);
+    // iPhone 홈 화면 앱은 닫아둔 동안 타이머가 멈춰요. 다시 열었을 때 30분이 지났으면 새로 받아요.
+    document.addEventListener("visibilitychange", () => {
+      const old = !weather || Date.now() - weather.fetchedAt > WX_REFRESH_MS;
+      if (document.visibilityState === "visible" && old && wxStatus !== "loading") refreshWeather();
+    });
   </script>
 </body>
 </html>
