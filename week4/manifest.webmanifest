@@ -1,14 +1,14 @@
 {
   "name": "TODO TERMINAL",
   "short_name": "TODO",
-  "description": "금융 터미널 느낌의 날짜별 할 일 앱",
+  "description": "몽글몽글한 날짜별 할 일 앱",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0a0c0f",
-  "theme_color": "#0a0c0f",
+  "background_color": "#fff8f0",
+  "theme_color": "#fff8f0",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

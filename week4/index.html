@@ -3,7 +3,7 @@
   4주차: TODO TERMINAL
   스펙: 같은 폴더의 spec.md
   - 할 일은 날짜별로 저장돼요 (브라우저 localStorage)
-  - 금융 터미널 느낌: 달성률 = 지수, 카테고리 = 섹터, 할 일 완료 = 체결(FILLED)
+  - 디자인(14번): 밝은 파스텔 + 둥근 모양 + 다정한 한국어 ("몽글몽글")
 -->
 <html lang="ko">
 <head>
@@ -21,23 +21,25 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="TODO">
-  <!-- 맨 위 상태바(시계, 배터리)를 투명하게 해서 화면을 꽉 채워요 -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0a0c0f">
+  <!-- 밝은 배경이라 맨 위 상태바(시계, 배터리) 글자는 검게 -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#fff8f0">
 
   <style>
     /* ===== 색과 글꼴을 한곳에 모아두기 (CSS 변수) ===== */
     :root {
-      --bg: #0a0c0f;
-      --panel: #11151a;
-      --line: #1f262e;
-      --text: #d6dde4;
-      --dim: #6b7785;
-      --up: #00d26a;      /* 상승 = 초록 */
-      --down: #ff4d4f;    /* 하락 = 빨강 */
-      --amber: #ffb000;   /* 강조 = 주황 */
-      --blue: #4fc3f7;    /* 7주차: 미세먼지 좋음, 비 알림 */
-      --mono: "JetBrains Mono", "D2Coding", "SFMono-Regular", "Menlo", "Consolas", monospace;
+      --bg: #fff8f0;       /* 크림색 배경 */
+      --card: #ffffff;     /* 하얀 카드 */
+      --line: #f3e7db;     /* 아주 연한 선 */
+      --text: #5b4b45;     /* 따뜻한 갈색 글자 */
+      --dim: #a89990;      /* 흐린 글자 */
+      --up: #6cc28c;       /* 완료 = 연두 */
+      --down: #ee8f8f;     /* 아쉬움 = 연분홍 빨강 */
+      --accent: #ff9e7a;   /* 강조 = 산호색 */
+      --shadow: 0 6px 18px rgba(170, 120, 90, 0.12);   /* 부드러운 그림자 */
+      --radius: 22px;      /* 카드 모서리 둥글기 */
+      /* 둥근 글꼴: 기기에 있는 것만 써요 (외부 글꼴 X). 한글은 각 기기의 기본 한글 글꼴로 */
+      --font: ui-rounded, "SF Pro Rounded", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
     }
 
     * { box-sizing: border-box; }
@@ -45,208 +47,182 @@
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: var(--mono);
-      font-size: 14px;
+      font-family: var(--font);
+      font-size: 15px;
       -webkit-font-smoothing: antialiased;
     }
-    button { font-family: inherit; cursor: pointer; }
+    button { font-family: inherit; cursor: pointer; color: inherit; }
     .app {
       max-width: 560px;
       margin: 0 auto;
       /* env(safe-area-inset-...) = iPhone 노치·홈 바 영역 크기. 그만큼 안쪽으로 띄워요 */
       padding:
         calc(14px + env(safe-area-inset-top))
-        calc(14px + env(safe-area-inset-right))
+        calc(16px + env(safe-area-inset-right))
         calc(48px + env(safe-area-inset-bottom))
-        calc(14px + env(safe-area-inset-left));
+        calc(16px + env(safe-area-inset-left));
     }
 
     .up { color: var(--up); }
     .down { color: var(--down); }
     .flat { color: var(--dim); }
 
-    /* ===== 맨 위 상태줄 ===== */
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: var(--dim);
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--line);
+    /* 카드: 하얗고 둥글고 그림자가 살짝 */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
     }
-    .logo { color: var(--amber); font-weight: 700; letter-spacing: 1px; }
-    .cursor {                                   /* 깜빡이는 커서 */
-      display: inline-block;
-      width: 7px;
-      height: 13px;
-      margin-left: 3px;
-      vertical-align: -2px;
-      background: var(--amber);
-      animation: blink 1s steps(1) infinite;
-    }
-    @keyframes blink { 50% { opacity: 0; } }
-
-    /* ===== 날짜 이동 ===== */
-    .datebar { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
-    .datebar button {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      color: var(--text);
-      padding: 8px 12px;
-      border-radius: 4px;
+    /* 알약 모양 버튼 */
+    .pill {
+      padding: 8px 14px;
+      background: var(--card);
+      border: none;
+      border-radius: 999px;
+      box-shadow: var(--shadow);
       font-size: 13px;
     }
-    .datebar button:disabled { color: var(--dim); cursor: default; }
-    .date-label { flex: 1; text-align: center; font-weight: 700; }
+    .pill:disabled { color: var(--dim); box-shadow: none; background: transparent; cursor: default; }
 
-    /* ===== 지수 전광판 ===== */
-    .board {
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 14px;
+    /* ===== 맨 위 ===== */
+    .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .logo { font-size: 16px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-right { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+    /* 좁은 폰에서는 시계를 숨겨서 한 줄에 들어가게 */
+    @media (max-width: 400px) { .clock { display: none; } }
+    .badge {                       /* 진행 중 / 오늘 끝! */
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #fff0e6;
+      color: var(--accent);
+      font-weight: 700;
     }
-    .board-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-    .idx-name { font-size: 11px; color: var(--dim); }
-    .idx-value { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .badge.done { background: #e6f6ec; color: var(--up); }
+    .clock { color: var(--dim); font-variant-numeric: tabular-nums; }
+
+    /* ===== 날짜 이동 ===== */
+    .datebar { display: flex; align-items: center; gap: 8px; margin: 14px 0; }
+    .date-label { flex: 1; text-align: center; font-weight: 800; font-size: 16px; }
+
+    /* ===== 오늘 달성률 카드 ===== */
+    .board-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .idx-name { font-size: 13px; color: var(--dim); }
+    .idx-value { font-size: 44px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
     .idx-change { font-size: 13px; font-weight: 700; margin-top: 2px; }
     .spark { width: 120px; height: 44px; flex-shrink: 0; }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--line);
-    }
-    .stat .k { font-size: 10px; color: var(--dim); }
-    .stat .v { font-size: 16px; font-weight: 700; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+    .stat { padding: 10px 6px; border-radius: 16px; background: var(--bg); text-align: center; }
+    .stat .k { font-size: 12px; color: var(--dim); }
+    .stat .v { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
-    /* ===== 7주차: 날씨와 미세먼지 칸 ===== */
-    .wx {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--line);
-      font-size: 12px;
-      line-height: 1.8;
-      font-variant-numeric: tabular-nums;
-    }
-    .wx-line { display: flex; flex-wrap: wrap; gap: 0 10px; }
-    .wx .k { color: var(--dim); }
-    .wx-sync { color: var(--dim); }
-    .wx-delay { color: var(--amber); font-weight: 700; }
-    .rain-tip {
-      flex-shrink: 0;
-      padding: 2px 5px;
-      border: 1px dashed var(--blue);
-      border-radius: 3px;
-      color: var(--blue);
-      font-size: 10px;
-    }
-
-    /* ===== 흐르는 티커 ===== */
-    .ticker {
+    /* ===== 카테고리별 진행 막대 (예전 티커 자리) ===== */
+    .bars { display: grid; gap: 8px; margin: 14px 0; }
+    .bars:empty { display: none; }
+    .bar-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+    .bar-name { width: 64px; flex-shrink: 0; }
+    .bar {
+      flex: 1;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--line);
       overflow: hidden;
-      white-space: nowrap;
-      margin: 12px 0;
-      padding: 6px 0;
-      border-top: 1px solid var(--line);
-      border-bottom: 1px solid var(--line);
-      font-size: 12px;
     }
-    .ticker-track { display: inline-block; animation: scroll 20s linear infinite; }
-    @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-    .tick { margin-right: 28px; }
+    .bar span { display: block; height: 100%; border-radius: 999px; background: var(--c); transition: width 0.4s ease; }
+    .bar-num { width: 36px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
 
-    /* ===== 할 일 입력 (주문창) ===== */
-    .order {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 10px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-    }
+    /* ===== 할 일 입력 ===== */
+    .order { display: flex; flex-direction: column; gap: 10px; }
     .order-row { display: flex; gap: 8px; }
     .order input {
       flex: 1;
       min-width: 0;
-      padding: 10px;
-      background: #000;
+      padding: 12px 16px;
+      background: var(--bg);
       color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 4px;
+      border: 2px solid transparent;
+      border-radius: 999px;
       font: inherit;
       font-size: 16px;            /* 16px 미만이면 iPhone이 입력할 때 화면을 확대해요 */
       outline: none;
     }
-    .order input:focus { border-color: var(--amber); }
+    .order input:focus { border-color: var(--accent); }
     .add-btn {
-      padding: 0 16px;
-      background: var(--up);
-      color: #000;
+      padding: 0 18px;
+      background: var(--accent);
+      color: #fff;
       border: none;
-      border-radius: 4px;
-      font-weight: 700;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 15px;
     }
     .cats { display: flex; gap: 6px; }
     .cat-btn {
       flex: 1;
-      padding: 6px;
-      background: transparent;
+      padding: 8px 4px;
+      background: var(--bg);
       color: var(--dim);
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      font-size: 12px;
+      border: none;
+      border-radius: 999px;
+      font-size: 13px;
     }
-    .cat-btn.on { background: var(--c); border-color: var(--c); color: #000; font-weight: 700; }
+    .cat-btn.on { background: var(--c); color: var(--text); font-weight: 800; }
 
     /* ===== 할 일 목록 ===== */
-    .list-head {
-      display: flex;
-      justify-content: space-between;
-      margin: 16px 2px 6px;
-      font-size: 11px;
-      color: var(--dim);
-    }
-    .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+    .list-head { display: flex; justify-content: space-between; margin: 20px 6px 8px; font-size: 13px; color: var(--dim); }
+    .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
     .row {
       position: relative;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 12px 4px;
-      border-bottom: 1px solid var(--line);
+      padding: 10px 12px;
+      background: var(--card);
+      border-radius: 999px;           /* 알약 모양 줄 */
+      box-shadow: var(--shadow);
     }
-    .check { padding: 0; background: none; border: none; color: var(--text); font-size: 15px; }
+    .check {                          /* 동그란 체크 버튼 */
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 2px solid var(--c);
+      border-radius: 50%;
+      background: transparent;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .row.done .check { background: var(--up); border-color: var(--up); }
     .row .text { flex: 1; word-break: break-all; }
     .row.done .text { color: var(--dim); text-decoration: line-through; }
-    .row.done .check { color: var(--up); }
     .tag {
       flex-shrink: 0;
-      padding: 2px 6px;
-      border: 1px solid var(--c);
-      border-radius: 3px;
-      color: var(--c);
-      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--c);
+      font-size: 11px;
       font-weight: 700;
     }
-    .del { padding: 4px; background: none; border: none; color: var(--dim); font-size: 14px; }
+    .del { flex-shrink: 0; padding: 4px 6px; background: none; border: none; color: var(--dim); font-size: 14px; }
     .del:hover { color: var(--down); }
-    .empty { padding: 28px 0; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.8; }
+    .empty { padding: 28px 0; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.8; }
 
-    /* 하나 완료: 줄이 초록으로 번쩍 + "+1 FILLED"가 떠오름 */
-    .row.flash { animation: flash 0.9s ease-out; }
-    @keyframes flash { from { background: rgba(0, 210, 106, 0.35); } to { background: transparent; } }
+    /* 하나 완료: 체크가 통통 튀고 "잘했어요!"가 떠오름 */
+    .row.flash .check { animation: boing 0.5s ease; }
+    @keyframes boing {
+      30% { transform: scale(1.35); }
+      60% { transform: scale(0.9); }
+      100% { transform: scale(1); }
+    }
     .filled {
       position: absolute;
-      right: 44px;
+      right: 54px;
       top: 50%;
       color: var(--up);
-      font-size: 12px;
-      font-weight: 700;
+      font-size: 13px;
+      font-weight: 800;
       pointer-events: none;
       animation: rise 1s ease-out forwards;
     }
@@ -256,75 +232,50 @@
     }
 
     /* ===== 아래 도구 버튼 + 노션 가져오기 패널 ===== */
-    .tools { display: flex; gap: 8px; margin-top: 16px; }
-    .tool-btn {
-      flex: 1;
-      padding: 10px;
-      background: var(--panel);
-      color: var(--amber);
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      font-size: 12px;
-    }
-    .panel {
-      display: none;
-      margin-top: 10px;
-      padding: 12px;
-      background: var(--panel);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-    }
+    .tools { display: flex; gap: 8px; margin-top: 18px; }
+    .tool-btn { flex: 1; padding: 12px; font-size: 14px; color: var(--accent); font-weight: 700; }
+    .panel { display: none; margin-top: 12px; }
     .panel.open { display: block; }
-    .panel p { margin: 0 0 8px; font-size: 12px; color: var(--dim); line-height: 1.6; }
+    .panel p { margin: 0 0 10px; font-size: 13px; color: var(--dim); line-height: 1.6; }
     .panel textarea {
       width: 100%;
       height: 170px;
-      padding: 10px;
-      background: #000;
+      padding: 12px;
+      background: var(--bg);
       color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 4px;
+      border: none;
+      border-radius: 16px;
       font: inherit;
-      font-size: 13px;
+      font-size: 14px;
       resize: vertical;
     }
-    .preview { margin: 10px 0; font-size: 12px; white-space: pre-wrap; line-height: 1.7; }
+    .preview { margin: 10px 0; font-size: 13px; white-space: pre-wrap; line-height: 1.7; }
     .panel-actions { display: flex; gap: 8px; }
     .panel-actions button {
       flex: 1;
-      padding: 10px;
-      border-radius: 4px;
-      border: 1px solid var(--line);
-      background: transparent;
-      color: var(--text);
-      font-size: 12px;
+      padding: 11px 6px;
+      border-radius: 999px;
+      border: none;
+      background: var(--bg);
+      font-size: 13px;
     }
-    .panel-actions .primary { background: var(--up); border-color: var(--up); color: #000; font-weight: 700; }
-    .panel-actions .primary:disabled { opacity: 0.35; cursor: default; }
+    .panel-actions .primary { background: var(--accent); color: #fff; font-weight: 800; }
+    .panel-actions .primary:disabled { opacity: 0.4; cursor: default; }
 
     /* ===== 8주차: 동기화 버튼과 로그인 창 ===== */
-    .sync-btn {
-      padding: 2px 6px;
-      margin-right: 6px;
-      background: none;
-      border: 1px solid var(--line);
-      border-radius: 3px;
-      color: var(--dim);
-      font: inherit;
-      font-size: 11px;
-    }
+    .sync-btn { padding: 5px 10px; font-size: 12px; box-shadow: none; background: var(--card); }
     .field {
       width: 100%;
       margin-bottom: 8px;
-      padding: 10px;
-      background: #000;
+      padding: 12px 16px;
+      background: var(--bg);
       color: var(--text);
-      border: 1px solid var(--line);
-      border-radius: 4px;
+      border: none;
+      border-radius: 999px;
       font: inherit;
       font-size: 16px;            /* iPhone: 16px보다 작으면 화면이 확대돼요 */
     }
-    .sync-msg { min-height: 18px; margin: 4px 0 8px; font-size: 12px; color: var(--amber); }
+    .sync-msg { min-height: 18px; margin: 4px 0 8px; font-size: 13px; color: var(--accent); }
 
     /* ===== 하루 전부 완료: 전체 화면 축하 ===== */
     .overlay {
@@ -335,50 +286,42 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 8px;
       padding: 20px;
       text-align: center;
-      background: rgba(0, 0, 0, 0.9);
+      background: rgba(255, 248, 240, 0.94);
       overflow: hidden;
       cursor: pointer;
     }
     .overlay.show { display: flex; }
-    .ov-label { color: var(--amber); font-size: 13px; letter-spacing: 3px; }
-    .ov-big { color: var(--up); font-size: 28px; font-weight: 700; }
-    .ov-value { color: var(--up); font-size: 44px; font-weight: 700; }
-    .ov-sub { color: var(--text); font-size: 14px; }
-    .ov-hint { margin-top: 18px; color: var(--dim); font-size: 11px; }
-    .rally { width: 260px; height: 110px; }
-    .rally path {
-      fill: none;
-      stroke: var(--up);
-      stroke-width: 3;
-      stroke-dasharray: 420;      /* 선 길이만큼 점선을 만들고 */
-      stroke-dashoffset: 420;     /* 처음엔 다 숨겼다가 */
-      animation: draw 1.4s ease-out forwards;  /* 그려지듯 나타나게 */
-    }
-    @keyframes draw { to { stroke-dashoffset: 0; } }
-    .particle {                   /* 위에서 떨어지는 $ ▲ % */
+    .ov-emoji { font-size: 72px; animation: boing 0.8s ease; }
+    .ov-big { font-size: 24px; font-weight: 800; }
+    .ov-sub { color: var(--dim); font-size: 15px; }
+    .ov-hint { margin-top: 18px; color: var(--dim); font-size: 12px; }
+    .particle {                   /* 위에서 떨어지는 하트, 별 */
       position: absolute;
-      top: -30px;
-      font-weight: 700;
+      top: -40px;
       pointer-events: none;
       animation: fall linear forwards;
     }
-    @keyframes fall { to { transform: translateY(115vh) rotate(540deg); } }
+    @keyframes fall { to { transform: translateY(115vh) rotate(360deg); } }
   </style>
 </head>
 
 <body>
   <div class="app">
-    <!-- 맨 위 상태줄 -->
+    <!-- 맨 위 -->
     <div class="topbar">
-      <span class="logo">TODO TERMINAL<span class="cursor"></span></span>
-      <span><button class="sync-btn" id="syncBtn" style="display:none">☁</button><span id="marketState" class="up">● OPEN</span> &nbsp;<span id="clock">--:--:--</span></span>
+      <span class="logo">🌷 TODO TERMINAL</span>
+      <span class="top-right">
+        <button class="pill sync-btn" id="syncBtn" style="display:none">☁</button>
+        <span id="marketState" class="badge">진행 중</span>
+        <span class="clock" id="clock">--:--</span>
+      </span>
     </div>
 
     <!-- 8주차: 로그인 / 동기화 창 -->
-    <section class="panel" id="syncPanel">
+    <section class="panel card" id="syncPanel">
       <div id="syncOut">
         <p>로그인하면 폰과 PC의 할 일이 같아져요.<br>로그인하지 않아도 지금처럼 이 기기에서 쓸 수 있어요.</p>
         <input class="field" id="syncEmail" type="email" autocomplete="email" placeholder="이메일">
@@ -396,60 +339,55 @@
 
     <!-- 날짜 이동 -->
     <div class="datebar">
-      <button id="prevDay" title="전날">◀</button>
+      <button class="pill" id="prevDay" title="전날">◀</button>
       <div class="date-label" id="dateLabel"></div>
-      <button id="nextDay" title="다음날">▶</button>
-      <button id="todayBtn">TODAY</button>
+      <button class="pill" id="nextDay" title="다음날">▶</button>
+      <button class="pill" id="todayBtn">오늘</button>
     </div>
 
-    <!-- 지수 전광판 -->
-    <section class="board">
+    <!-- 오늘 달성률 카드 -->
+    <section class="card board">
       <div class="board-head">
         <div>
-          <div class="idx-name">TODO INDEX · 오늘 달성률</div>
-          <div class="idx-value" id="idxValue">--.-%</div>
+          <div class="idx-name">오늘 달성률</div>
+          <div class="idx-value" id="idxValue">--%</div>
           <div class="idx-change flat" id="idxChange"></div>
         </div>
         <svg class="spark" id="spark" viewBox="0 0 120 44"></svg>
       </div>
       <div class="stats">
-        <div class="stat"><div class="k">FILLED 완료</div><div class="v up" id="statDone">0</div></div>
-        <div class="stat"><div class="k">OPEN 남음</div><div class="v" id="statOpen">0</div></div>
-        <div class="stat"><div class="k">STREAK 연속</div><div class="v" style="color: var(--amber)" id="statStreak">0일</div></div>
-      </div>
-      <!-- 7주차: 날씨 한 줄 + 미세먼지 한 줄 -->
-      <div class="wx">
-        <div class="wx-line" id="wxLine"><span class="k">WX</span> <span class="wx-sync">LOADING...</span></div>
-        <div class="wx-line" id="aqLine"></div>
+        <div class="stat"><div class="k">완료</div><div class="v up" id="statDone">0</div></div>
+        <div class="stat"><div class="k">남음</div><div class="v" id="statOpen">0</div></div>
+        <div class="stat"><div class="k">연속</div><div class="v" style="color: var(--accent)" id="statStreak">0일</div></div>
       </div>
     </section>
 
-    <!-- 흐르는 티커 -->
-    <div class="ticker"><div class="ticker-track" id="ticker"></div></div>
+    <!-- 카테고리별 진행 막대 -->
+    <section class="bars" id="catBars"></section>
 
     <!-- 할 일 입력 -->
-    <section class="order">
+    <section class="card order">
       <div class="order-row">
-        <input id="taskInput" type="text" placeholder="새 할 일 입력..." maxlength="80" enterkeyhint="done" autocomplete="off">
-        <button class="add-btn" id="addBtn">ADD</button>
+        <input id="taskInput" type="text" placeholder="오늘 할 일을 적어 보세요" maxlength="80" enterkeyhint="done" autocomplete="off">
+        <button class="add-btn" id="addBtn">추가</button>
       </div>
       <div class="cats" id="catButtons"></div>
     </section>
 
     <!-- 할 일 목록 -->
-    <div class="list-head"><span>POSITIONS · 할 일</span><span id="listCount"></span></div>
+    <div class="list-head"><span>할 일</span><span id="listCount"></span></div>
     <ul class="rows" id="rows"></ul>
 
     <!-- 노션 가져오기 -->
     <div class="tools">
-      <button class="tool-btn" id="importToggle">⇩ IMPORT NOTION</button>
+      <button class="pill tool-btn" id="importToggle">노션 가져오기</button>
     </div>
-    <section class="panel" id="importPanel">
+    <section class="panel card" id="importPanel">
       <p>노션 계획 페이지에서 날짜와 할 일을 복사해서 붙여넣으세요.<br>
          날짜 줄(예: 12월 12일) 아래의 할 일들이 그 날짜로 들어가요.</p>
       <!-- 9주차: 로그인했을 때만 보이는 노션 자동 불러오기 -->
-      <div class="panel-actions" id="notionRow" style="display:none; margin-bottom:8px">
-        <button class="primary" id="notionFetch">⇩ NOTION에서 불러오기</button>
+      <div class="panel-actions" id="notionRow" style="display:none; margin-bottom:10px">
+        <button class="primary" id="notionFetch">노션에서 불러오기</button>
       </div>
       <textarea id="importText" placeholder="12월 12일 (금)&#10;- [ ] 영어 단어 30개&#10;- [ ] 헬스 1시간&#10;- [x] 방 청소&#10;12월 13일&#10;- [ ] [공부] 바이브코딩 4주차"></textarea>
       <div class="preview" id="importPreview"></div>
@@ -462,12 +400,8 @@
 
   <!-- 전부 완료 축하 화면 -->
   <div class="overlay" id="overlay">
-    <div class="ov-label">MARKET CLOSED</div>
-    <svg class="rally" viewBox="0 0 260 110">
-      <path id="rallyPath" d="M0,100 L28,92 L52,96 L78,78 L102,83 L128,64 L152,68 L178,44 L202,49 L230,20 L260,6" />
-    </svg>
-    <div class="ov-big">ALL TARGETS HIT</div>
-    <div class="ov-value">100.0% ▲</div>
+    <div class="ov-emoji">🎉</div>
+    <div class="ov-big">오늘 할 일 다 해냈어요!</div>
     <div class="ov-sub" id="ovSub"></div>
     <div class="ov-hint">화면을 누르면 닫혀요</div>
   </div>
@@ -477,22 +411,20 @@
     // 1) 기본 설정
     // =====================================================
     const CATS = {
-      study: { code: "STUDY", ko: "공부", emoji: "📈", color: "#ffb000" },
-      gym:   { code: "GYM",   ko: "운동", emoji: "💪", color: "#4fc3f7" },
-      life:  { code: "LIFE",  ko: "생활", emoji: "🏠", color: "#c792ea" },
+      // code(STUDY 등)는 붙여넣기에서 "STUDY:" 구역 제목을 알아보는 데만 써요. color는 파스텔
+      study: { code: "STUDY", ko: "공부", emoji: "📚", color: "#ffd2b8" },   // 살구
+      gym:   { code: "GYM",   ko: "운동", emoji: "💪", color: "#bfe3f7" },   // 하늘
+      life:  { code: "LIFE",  ko: "생활", emoji: "🏠", color: "#e0d0f7" },   // 연보라
     };
     const STORAGE_KEY = "todo-terminal-v1";
-    const WEATHER_KEY = "todo-terminal-weather";   // 7주차: 날씨는 할 일과 따로 저장
-    const SEOUL = { lat: 37.57, lon: 126.98 };       // 위치를 못 쓰면 서울
-    const RAIN_ALERT = 70;                           // 강수 확률이 이 % 이상이면 실내 운동 추천
-    const WX_REFRESH_MS = 30 * 60 * 1000;            // 30분마다 새로 받기
+    const OLD_WEATHER_KEY = "todo-terminal-weather"; // 7주차 날씨 기록. 날씨를 뺐으니(14번) 열 때 지워요
     // 8주차: Supabase 프로젝트 주소와 "공개 키" (비밀 키는 절대 여기에 넣지 않아요!)
     // 둘 중 하나라도 비어 있으면 동기화 기능이 숨겨지고 앱은 예전처럼 동작해요.
     const SUPABASE_URL = "https://vhzuwaumfrdxtmopcwou.supabase.co";
     const SUPABASE_KEY = "sb_publishable_6dnmuhl3R-pnsyrSCLGgew_gLwiBEI8";
     const SYNC_KEY = "todo-terminal-sync";           // 동기화 정보는 할 일과 따로 저장
     const SYNC_EVERY_MS = 3 * 60 * 1000;             // 켜져 있으면 3분마다 맞추기
-    const WEEK = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+    const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 
     const $ = (id) => document.getElementById(id);
 
@@ -523,9 +455,6 @@
     let tasks = loadTasks();
     let viewDate = todayKey();     // 지금 보고 있는 날짜
     let selectedCat = "study";     // 입력창에서 고른 카테고리
-    let lastTickerHTML = "";       // 티커가 바뀔 때만 다시 그리려고 기억
-    let weather = loadWeather();   // 7주차: 마지막으로 받은 날씨 (없으면 null)
-    let wxStatus = "loading";      // "loading" 받는 중 / "live" 방금 받음 / "delayed" 인터넷이 안 돼서 예전 것
     // 8주차 동기화 상태. 처음 render()보다 먼저 준비돼야 해서 여기에 둬요 (7주차 deg 버그 교훈)
     let sync = loadSync();         // { session, stamps, dirty, deleted, lastSync }
     let lastSaved = snapshotOf(tasks);   // 마지막으로 저장한 할 일 모습 (뭐가 바뀌었는지 비교용)
@@ -551,6 +480,11 @@
       return toKey(d);
     }
     function weekday(key) { return WEEK[keyToDate(key).getDay()]; }
+    // 화면에 보이는 날짜: "12월 11일 (금)"
+    function dateText(key) {
+      const d = keyToDate(key);
+      return `${d.getMonth() + 1}월 ${d.getDate()}일 (${weekday(key)})`;
+    }
 
     // =====================================================
     // 5) 계산 도우미
@@ -585,6 +519,17 @@
       return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     }
 
+    // 동기화 같은 부가 기능에 문제가 생겨도 할 일 목록은 멀쩡해야 해서, 이 함수로 감싸요.
+    // 에러가 나면 콘솔에 남기고 빈 값으로 넘어가요. (function이라 render()보다 아래에 있어도 괜찮아요)
+    function safely(fn, fallback) {
+      try {
+        return fn();
+      } catch (e) {
+        console.error("부가 기능(동기화)에 문제가 생겼어요 (할 일은 정상):", e);
+        return fallback;
+      }
+    }
+
     // =====================================================
     // 6) 화면 그리기: 상태(tasks, viewDate)를 보고 화면 전체를 맞춰요
     // =====================================================
@@ -594,28 +539,27 @@
       const pct = list.length ? (done / list.length) * 100 : null;
 
       // 날짜
-      $("dateLabel").textContent = viewDate + " " + weekday(viewDate);
+      $("dateLabel").textContent = dateText(viewDate);
       $("todayBtn").disabled = viewDate === todayKey();
 
-      // 시장 상태: 그날 할 일을 다 끝내면 CLOSED
+      // 그날 할 일을 다 끝내면 "오늘 끝!"
       const closed = list.length > 0 && done === list.length;
-      $("marketState").textContent = closed ? "● CLOSED" : "● OPEN";
-      $("marketState").className = closed ? "flat" : "up";
+      $("marketState").textContent = closed ? "오늘 끝!" : "진행 중";
+      $("marketState").className = closed ? "badge done" : "badge";
 
-      // 지수와 어제 대비 변화
-      $("idxValue").textContent = pct === null ? "--.-%" : pct.toFixed(1) + "%";
+      // 달성률과 어제 대비 변화
+      $("idxValue").textContent = pct === null ? "--%" : Math.round(pct) + "%";
       const prev = pctOn(shiftKey(viewDate, -1));
       const change = $("idxChange");
       if (pct === null) {
-        change.textContent = "NO POSITIONS";
+        change.textContent = "아직 할 일이 없어요";
         change.className = "idx-change flat";
       } else if (prev === null) {
-        change.textContent = "— 전날 기록 없음";
+        change.textContent = "어제 기록은 없어요";
         change.className = "idx-change flat";
       } else {
         const diff = pct - prev;
-        const sign = diff > 0 ? "▲ +" : diff < 0 ? "▼ " : "■ ";
-        change.textContent = sign + diff.toFixed(1) + " 전날 대비";
+        change.textContent = diff === 0 ? "어제랑 같아요" : `어제보다 ${diff > 0 ? "+" : ""}${Math.round(diff)}%`;
         change.className = "idx-change " + (diff > 0 ? "up" : diff < 0 ? "down" : "flat");
       }
 
@@ -625,8 +569,7 @@
       $("statStreak").textContent = streakUntil(viewDate) + "일";
 
       renderSpark();
-      safely(renderWeather);
-      renderTicker(list);
+      renderBars(list);
       renderRows(list);
       saveTasks();
     }
@@ -641,62 +584,44 @@
       }
       const svg = $("spark");
       if (points.length < 2) {
-        svg.innerHTML = `<text x="${W / 2}" y="26" text-anchor="middle" fill="#6b7785" font-size="9" font-family="monospace">7D · NO DATA</text>`;
+        svg.innerHTML = `<text x="${W / 2}" y="26" text-anchor="middle" fill="#a89990" font-size="10">7일 기록이 쌓이면 보여요</text>`;
         return;
       }
       const rising = points[points.length - 1][1] <= points[0][1];
-      const color = rising ? "#00d26a" : "#ff4d4f";
+      const color = rising ? "#6cc28c" : "#ee8f8f";
       const last = points[points.length - 1];
       svg.innerHTML =
-        `<polyline points="${points.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="1.6"/>` +
-        `<circle cx="${last[0]}" cy="${last[1]}" r="2.5" fill="${color}"/>`;
+        `<polyline points="${points.map((p) => p.join(",")).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `<circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="${color}"/>`;
     }
 
-    // 카테고리별 진행 상황이 옆으로 흐르는 티커
-    function renderTicker(list) {
-      let items;
-      if (list.length === 0) {
-        items = [`<span class="tick flat">NO TRADES · 할 일을 추가하세요</span>`];
-      } else {
-        items = Object.entries(CATS).map(([key, c]) => {
-          const inCat = list.filter((t) => t.cat === key);
-          if (inCat.length === 0) return `<span class="tick flat">${c.code} --</span>`;
-          const d = inCat.filter((t) => t.done).length;
-          const p = (d / inCat.length) * 100;
-          const cls = p === 100 ? "up" : p === 0 ? "down" : "";
-          const arrow = p === 100 ? "▲" : p === 0 ? "▼" : "▶";
-          return `<span class="tick"><span style="color:${c.color}">${c.code}</span> <span class="${cls}">${d}/${inCat.length} ${p.toFixed(1)}% ${arrow}</span></span>`;
-        });
-        const total = list.filter((t) => t.done).length;
-        items.push(`<span class="tick" style="color:var(--amber)">TOTAL ${total}/${list.length}</span>`);
-      }
-      // 7주차: 날씨도 티커에 함께 흘려요
-      const wxTick = safely(weatherTickerText, "");
-      if (wxTick) items.push(`<span class="tick">${wxTick}</span>`);
-      // 같은 내용을 두 번 붙여서, 절반만큼 흘러가면 처음으로 돌아가도 끊김이 없어요
-      const html = items.join("") + items.join("");
-      if (html !== lastTickerHTML) {
-        $("ticker").innerHTML = html;
-        lastTickerHTML = html;
-      }
+    // 카테고리별 진행 막대 (할 일이 있는 카테고리만)
+    function renderBars(list) {
+      $("catBars").innerHTML = Object.entries(CATS).map(([key, c]) => {
+        const inCat = list.filter((t) => t.cat === key);
+        if (inCat.length === 0) return "";
+        const d = inCat.filter((t) => t.done).length;
+        return `<div class="bar-row" style="--c:${c.color}">
+          <span class="bar-name">${c.emoji} ${c.ko}</span>
+          <span class="bar"><span style="width:${(d / inCat.length) * 100}%"></span></span>
+          <span class="bar-num">${d}/${inCat.length}</span>
+        </div>`;
+      }).join("");
     }
 
     // 할 일 목록
     function renderRows(list) {
       $("listCount").textContent = list.length ? list.length + "건" : "";
       if (list.length === 0) {
-        $("rows").innerHTML = `<li class="empty">NO POSITIONS<br>위 입력창에서 할 일을 추가하거나<br>노션 계획을 가져와 보세요</li>`;
+        $("rows").innerHTML = `<li class="empty">아직 할 일이 없어요 🌱<br>위에서 할 일을 추가하거나<br>노션 계획을 가져와 보세요</li>`;
         return;
       }
-      const rainy = safely(() => isRainyDay(viewDate), false);   // 7주차: 비 올 확률이 높은 날인지
       $("rows").innerHTML = list.map((t) => {
         const c = CATS[t.cat] || CATS.life;
-        const tip = rainy && t.cat === "gym" ? `<span class="rain-tip">☔ 실내 추천</span>` : "";
-        return `<li class="row ${t.done ? "done" : ""}" data-id="${t.id}">
-          <button class="check" data-action="toggle" title="완료 체크">${t.done ? "[x]" : "[ ]"}</button>
+        return `<li class="row ${t.done ? "done" : ""}" data-id="${t.id}" style="--c:${c.color}">
+          <button class="check" data-action="toggle" title="완료 체크">${t.done ? "✓" : ""}</button>
           <span class="text">${escapeHTML(t.text)}</span>
-          ${tip}
-          <span class="tag" style="--c:${c.color}">${c.code}</span>
+          <span class="tag">${c.emoji} ${c.ko}</span>
           <button class="del" data-action="delete" title="삭제">✕</button>
         </li>`;
       }).join("");
@@ -743,46 +668,38 @@
     // =====================================================
     // 8) 축하 효과
     // =====================================================
-    // 하나 완료: 줄이 번쩍 + "+1 FILLED"
+    // 하나 완료: 체크가 통통 + "잘했어요!"
     function flashRow(id) {
       const row = document.querySelector(`.row[data-id="${id}"]`);
       if (!row) return;
       row.classList.add("flash");
       const badge = document.createElement("span");
       badge.className = "filled";
-      badge.textContent = "+1 FILLED";
+      badge.textContent = "잘했어요!";
       row.appendChild(badge);
       setTimeout(() => badge.remove(), 1000);
     }
 
-    // 하루 전부 완료: 전체 화면 + 그래프가 그려지고 기호들이 쏟아짐
+    // 하루 전부 완료: 전체 화면 + 하트와 별이 쏟아짐
     function celebrate(count) {
       const overlay = $("overlay");
-      $("ovSub").textContent = `오늘 할 일 ${count}건 전부 완료! 🚀`;
+      $("ovSub").textContent = `${count}개 전부 완료! 정말 수고했어요`;
 
-      // 그래프 애니메이션을 처음부터 다시 시작
-      const path = $("rallyPath");
-      path.style.animation = "none";
-      path.getBoundingClientRect();
-      path.style.animation = "";
-
-      // 떨어지는 기호 40개
+      // 떨어지는 하트와 별 40개
       overlay.querySelectorAll(".particle").forEach((p) => p.remove());
-      const symbols = ["$", "▲", "%", "+", "↑", "$"];
-      const colors = ["#00d26a", "#ffb000", "#4fc3f7"];
+      const symbols = ["💗", "⭐", "✨", "🌸", "💛"];
       for (let i = 0; i < 40; i++) {
         const p = document.createElement("span");
         p.className = "particle";
         p.textContent = symbols[i % symbols.length];
         p.style.left = Math.random() * 100 + "%";
-        p.style.color = colors[i % colors.length];
-        p.style.fontSize = 14 + Math.random() * 18 + "px";
+        p.style.fontSize = 16 + Math.random() * 18 + "px";
         p.style.animationDuration = 1.8 + Math.random() * 1.8 + "s";
         p.style.animationDelay = Math.random() * 0.9 + "s";
         overlay.appendChild(p);
       }
       overlay.classList.add("show");
-      console.log("MARKET CLOSED: 오늘 할 일 전부 완료!");
+      console.log("오늘 할 일 전부 완료!");
     }
 
     // =====================================================
@@ -906,14 +823,14 @@
         const its = byDate[date];
         const fresh = its.filter((it) => !isDuplicate(it)).length;
         const cats = Object.keys(CATS)
-          .map((k) => [CATS[k].code, its.filter((it) => it.cat === k).length])
+          .map((k) => [CATS[k].ko, its.filter((it) => it.cat === k).length])
           .filter(([, n]) => n > 0)
           .map(([code, n]) => code + " " + n)
           .join(" · ");
         const dup = its.length - fresh;
-        return `<span style="color:var(--amber)">${date} ${weekday(date)}</span>  ${its.length}건 (${cats})${dup ? ` <span class="flat">중복 ${dup}건 제외</span>` : ""}`;
+        return `<b style="color:var(--accent)">${dateText(date)}</b>  ${its.length}건 (${cats})${dup ? ` <span class="flat">중복 ${dup}건 제외</span>` : ""}`;
       });
-      box.innerHTML = "PREVIEW\n" + lines.join("\n");
+      box.innerHTML = "미리보기\n" + lines.join("\n");
       $("importConfirm").disabled = pendingImport.every(isDuplicate);
     }
 
@@ -973,7 +890,7 @@
 
     // 시계 (1초마다)
     function tickClock() {
-      $("clock").textContent = new Date().toTimeString().slice(0, 8);
+      $("clock").textContent = new Date().toTimeString().slice(0, 5);
     }
     setInterval(tickClock, 1000);
     tickClock();
@@ -994,246 +911,10 @@
     }
 
     // =====================================================
-    // 12) 7주차: 날씨와 미세먼지 (Open-Meteo)
-    //     비밀 키가 필요 없는 무료 API라서, 공개 사이트에서 바로 불러도 안전해요.
-    //     저장 모양: { place, fetchedAt, current: {temp, feels, code},
-    //                 daily: { "2026-12-11": {code, max, min, feelsMax, feelsMin, rain} },
-    //                 air: { current: {pm10, pm25}, daily: { "2026-12-11": {pm10, pm25} } } }
+    // 12) 7주차 날씨는 14번 스펙에서 뺐어요.
+    //     폰에 남아 있는 예전 날씨 기록만 지워요 (할 일 데이터는 그대로!)
     // =====================================================
-    function loadWeather() {
-      try {
-        return JSON.parse(localStorage.getItem(WEATHER_KEY));
-      } catch (e) {
-        return null;
-      }
-    }
-    function saveWeather() {
-      try {
-        localStorage.setItem(WEATHER_KEY, JSON.stringify(weather));
-      } catch (e) { /* 저장 못 해도 화면은 보여줘요 */ }
-    }
-
-    // 날씨 코드(WMO) → 아이콘
-    function wxIcon(code) {
-      if (code === 0) return "☀";
-      if (code <= 2) return "🌤";
-      if (code === 3) return "☁";
-      if (code <= 48) return "🌫";
-      if (code <= 67 || (code >= 80 && code <= 82)) return "🌧";
-      if (code <= 77 || code === 85 || code === 86) return "❄";
-      return "⛈";
-    }
-
-    // 미세먼지 등급 (환경부 기준). 반올림한 숫자로 판단해서 화면 숫자와 등급이 항상 맞아요.
-    function pmGrade(type, value) {
-      const limits = type === "pm10" ? [30, 80, 150] : [15, 35, 75];
-      const names = ["좋음", "보통", "나쁨", "매우나쁨"];
-      const colors = ["var(--blue)", "var(--up)", "var(--amber)", "var(--down)"];
-      const v = Math.round(value);
-      let i = limits.findIndex((limit) => v <= limit);
-      if (i === -1) i = 3;
-      return { value: v, name: names[i], color: colors[i] };
-    }
-
-    // 주의: const로 만들면 안 돼요! 앱이 처음 그려질 때(위쪽 render())는 아직 이 줄까지
-    // 읽기 전이라 "deg를 아직 못 써요" 에러가 나요. function은 미리 준비돼서 괜찮아요.
-    function deg(n) {
-      return Math.round(n) + "°";
-    }
-
-    // 날씨는 "있으면 좋은 기능"이에요. 날씨 코드에 문제가 생겨도 할 일 목록은 멀쩡해야 해서,
-    // 날씨 관련 그리기는 이 함수로 감싸요. 에러가 나면 콘솔에 남기고 빈 값으로 넘어가요.
-    function safely(fn, fallback) {
-      try {
-        return fn();
-      } catch (e) {
-        console.error("부가 기능(날씨/동기화)에 문제가 생겼어요 (할 일은 정상):", e);
-        return fallback;
-      }
-    }
-
-    // 보고 있는 날짜의 비 확률이 기준 이상인지
-    function isRainyDay(key) {
-      const d = weather && weather.daily && weather.daily[key];
-      return !!d && d.rain !== null && d.rain >= RAIN_ALERT;
-    }
-
-    // 미세먼지: 오늘은 지금 값, 다른 날은 예보 중 가장 나쁜 값
-    function airFor(key) {
-      const air = weather && weather.air;
-      if (!air) return null;
-      if (key === todayKey() && air.current) return { ...air.current, label: "" };
-      if (air.daily && air.daily[key]) return { ...air.daily[key], label: "최고 " };
-      return null;
-    }
-
-    // 전광판 아래 날씨 두 줄
-    function renderWeather() {
-      const d = weather && weather.daily && weather.daily[viewDate];
-      const isToday = viewDate === todayKey();
-      let tag = "";
-      if (wxStatus === "loading") tag = `<span class="wx-sync">SYNC…</span>`;
-      if (wxStatus === "delayed" && weather) {
-        const t = new Date(weather.fetchedAt).toTimeString().slice(0, 5);
-        tag = `<span class="wx-delay">DELAYED ${t}</span>`;
-      }
-
-      // 1줄: 날씨
-      let line;
-      if (!weather) {
-        line = wxStatus === "loading" ? `<span class="wx-sync">LOADING...</span>` : `<span class="k">-- 연결 안 됨</span>`;
-        tag = "";
-      } else if (!d) {
-        line = `<span class="k">--</span>`;
-      } else {
-        const rainColor = d.rain >= RAIN_ALERT ? "var(--blue)" : "var(--text)";
-        const rain = d.rain === null ? "" : `<span style="color:${rainColor}">☔ ${d.rain}%</span>`;
-        if (isToday && weather.current) {
-          const c = weather.current;
-          line = `<span>${escapeHTML(weather.place)} ${wxIcon(c.code)} <b>${c.temp.toFixed(1)}°C</b></span>` +
-                 `<span class="k">체감 ${deg(c.feels)}</span>` +
-                 `<span>H ${deg(d.max)} L ${deg(d.min)}</span>` + rain;
-        } else {
-          line = `<span>${escapeHTML(weather.place)} ${wxIcon(d.code)} H ${deg(d.max)} L ${deg(d.min)}</span>` +
-                 `<span class="k">체감 ${deg(d.feelsMax)}/${deg(d.feelsMin)}</span>` + rain;
-        }
-      }
-      $("wxLine").innerHTML = `<span class="k">WX</span>${line}${tag}`;
-
-      // 2줄: 미세먼지
-      const a = weather ? airFor(viewDate) : null;
-      if (!weather) {
-        $("aqLine").innerHTML = "";
-      } else if (!a || a.pm10 === null || a.pm25 === null) {
-        $("aqLine").innerHTML = `<span class="k">PM --</span>`;
-      } else {
-        const g10 = pmGrade("pm10", a.pm10), g25 = pmGrade("pm25", a.pm25);
-        $("aqLine").innerHTML =
-          `<span class="k">${a.label}PM10</span><span style="color:${g10.color}">${g10.value} ${g10.name}</span>` +
-          `<span class="k">· PM2.5</span><span style="color:${g25.color}">${g25.value} ${g25.name}</span>`;
-      }
-    }
-
-    // 티커에 들어갈 짧은 날씨 글자 (없으면 빈칸)
-    function weatherTickerText() {
-      const d = weather && weather.daily && weather.daily[viewDate];
-      if (!d) return "";
-      const isToday = viewDate === todayKey() && weather.current;
-      let text = `<span style="color:var(--blue)">WX</span> ` +
-        (isToday ? weather.current.temp.toFixed(1) + "°C" : `H${deg(d.max)}/L${deg(d.min)}`);
-      if (d.rain !== null) text += ` ☔${d.rain}%`;
-      const a = airFor(viewDate);
-      if (a && a.pm25 !== null) {
-        const g = pmGrade("pm25", a.pm25);
-        text += ` · PM2.5 <span style="color:${g.color}">${g.name}</span>`;
-      }
-      return text;
-    }
-
-    // 정해진 시간 안에 안 끝나면 기다리지 않고 대신 fallback 값을 써요
-    function withTimeout(promise, ms, fallback) {
-      return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))]);
-    }
-
-    // 폰 위치 묻기. 거부하거나 10초 안에 답이 없으면 서울.
-    // 좌표는 소수 둘째 자리(약 1km)까지만 써요. 정확한 집 위치까지 보낼 필요는 없으니까요.
-    // 주의: 브라우저의 timeout 옵션은 "권한을 허용한 뒤"부터 재요. iPhone 홈 화면 앱에서
-    // 권한 창이 안 뜨거나 답이 없으면 영원히 기다려서, withTimeout으로 한 번 더 감싸요.
-    function getPlace() {
-      const seoul = { ...SEOUL, place: "서울" };
-      return withTimeout(askPosition(seoul), 10000, seoul);
-    }
-    function askPosition(seoul) {
-      return new Promise((resolve) => {
-        if (!("geolocation" in navigator)) return resolve(seoul);
-        navigator.geolocation.getCurrentPosition(
-          (pos) => resolve({
-            lat: Math.round(pos.coords.latitude * 100) / 100,
-            lon: Math.round(pos.coords.longitude * 100) / 100,
-            place: "현재 위치",
-          }),
-          () => resolve(seoul),
-          { timeout: 8000, maximumAge: WX_REFRESH_MS }
-        );
-      });
-    }
-
-    // 인터넷이 아주 느릴 때도 영원히 기다리지 않게 15초가 지나면 포기해요 (→ DELAYED)
-    async function getJSON(url) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
-      try {
-        const res = await fetch(url, { signal: ctrl.signal });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        return await res.json();
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    // 날씨 API 응답 → { current, daily }
-    function shapeWeather(j) {
-      const daily = {};
-      j.daily.time.forEach((day, i) => {
-        daily[day] = {
-          code: j.daily.weather_code[i],
-          max: j.daily.temperature_2m_max[i],
-          min: j.daily.temperature_2m_min[i],
-          feelsMax: j.daily.apparent_temperature_max[i],
-          feelsMin: j.daily.apparent_temperature_min[i],
-          rain: j.daily.precipitation_probability_max[i],
-        };
-      });
-      const c = j.current;
-      return { current: { temp: c.temperature_2m, feels: c.apparent_temperature, code: c.weather_code }, daily };
-    }
-
-    // 대기질 API 응답 → { current, daily(그날 가장 나쁜 값) }
-    function shapeAir(j) {
-      const daily = {};
-      j.hourly.time.forEach((time, i) => {
-        const day = time.slice(0, 10);
-        const pm10 = j.hourly.pm10[i], pm25 = j.hourly.pm2_5[i];
-        daily[day] = daily[day] || { pm10: null, pm25: null };
-        if (pm10 !== null) daily[day].pm10 = Math.max(daily[day].pm10 ?? 0, pm10);
-        if (pm25 !== null) daily[day].pm25 = Math.max(daily[day].pm25 ?? 0, pm25);
-      });
-      return { current: { pm10: j.current.pm10, pm25: j.current.pm2_5 }, daily };
-    }
-
-    async function refreshWeather() {
-      wxStatus = "loading";
-      render();
-      const p = await getPlace();
-      const base = `latitude=${p.lat}&longitude=${p.lon}&timezone=auto`;
-      // 두 API를 동시에 부르고, 하나가 실패해도 성공한 쪽은 써요
-      const [wx, air] = await Promise.allSettled([
-        getJSON(`https://api.open-meteo.com/v1/forecast?${base}&forecast_days=7` +
-          `&current=temperature_2m,apparent_temperature,weather_code` +
-          `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max`),
-        getJSON(`https://air-quality-api.open-meteo.com/v1/air-quality?${base}&forecast_days=5` +
-          `&current=pm10,pm2_5&hourly=pm10,pm2_5`),
-      ]);
-
-      if (wx.status === "fulfilled") {
-        weather = { ...(weather || {}), ...shapeWeather(wx.value), place: p.place, fetchedAt: Date.now() };
-        if (air.status === "fulfilled") weather.air = shapeAir(air.value);
-        wxStatus = "live";
-        saveWeather();
-      } else {
-        wxStatus = "delayed";   // 인터넷이 안 되면 마지막으로 저장한 걸 보여줘요
-        console.warn("날씨를 받지 못했어요:", wx.reason);
-      }
-      render();
-    }
-
-    refreshWeather();
-    setInterval(refreshWeather, WX_REFRESH_MS);
-    // iPhone 홈 화면 앱은 닫아둔 동안 타이머가 멈춰요. 다시 열었을 때 30분이 지났으면 새로 받아요.
-    document.addEventListener("visibilitychange", () => {
-      const old = !weather || Date.now() - weather.fetchedAt > WX_REFRESH_MS;
-      if (document.visibilityState === "visible" && old && wxStatus !== "loading") refreshWeather();
-    });
+    try { localStorage.removeItem(OLD_WEATHER_KEY); } catch (e) { /* 저장소를 못 쓰는 환경이면 그냥 넘어가요 */ }
 
     // =====================================================
     // 13) 8주차: 폰↔PC 동기화 (Supabase)
@@ -1516,11 +1197,11 @@
       btn.style.display = "";
       const hhmm = (ms) => new Date(ms).toTimeString().slice(0, 5);
       const look = {
-        login:   ["☁ LOGIN", "var(--dim)"],
-        syncing: ["☁ SYNC…", "var(--dim)"],
+        login:   ["☁ 로그인", "var(--dim)"],
+        syncing: ["☁ 맞추는 중", "var(--dim)"],
         synced:  ["☁ " + hhmm(sync.lastSync || Date.now()), "var(--up)"],
-        offline: ["☁ OFF", "var(--amber)"],
-        error:   ["☁ ERR", "var(--down)"],
+        offline: ["☁ 오프라인", "var(--accent)"],
+        error:   ["☁ 오류", "var(--down)"],
       }[sync.session ? syncStatus : "login"];
       btn.textContent = look[0];
       btn.style.color = look[1];
@@ -1635,7 +1316,7 @@
         $("importPreview").innerHTML = `<span class="down">${escapeHTML(msg)}</span>`;
       } finally {
         btn.disabled = false;
-        btn.textContent = "⇩ NOTION에서 불러오기";
+        btn.textContent = "노션에서 불러오기";
       }
     }
     $("notionFetch").addEventListener("click", fetchNotionPlan);
