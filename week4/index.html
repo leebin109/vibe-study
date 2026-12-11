@@ -11,6 +11,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>TODO TERMINAL</title>
 
+  <!-- ===== 5주차: 앱처럼 설치하기 (PWA) ===== -->
+  <!-- 앱 이름, 아이콘, 색 등 "앱 정보"가 담긴 파일 -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <!-- iPhone 홈 화면 아이콘 (iPhone은 manifest 대신 이걸 봐요) -->
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <!-- 홈 화면에서 열 때 Safari 주소창 없이 앱처럼 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TODO">
+  <!-- 맨 위 상태바(시계, 배터리)를 투명하게 해서 화면을 꽉 채워요 -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0c0f">
+
   <style>
     /* ===== 색과 글꼴을 한곳에 모아두기 (CSS 변수) ===== */
     :root {
@@ -35,7 +49,16 @@
       -webkit-font-smoothing: antialiased;
     }
     button { font-family: inherit; cursor: pointer; }
-    .app { max-width: 560px; margin: 0 auto; padding: 14px 14px 48px; }
+    .app {
+      max-width: 560px;
+      margin: 0 auto;
+      /* env(safe-area-inset-...) = iPhone 노치·홈 바 영역 크기. 그만큼 안쪽으로 띄워요 */
+      padding:
+        calc(14px + env(safe-area-inset-top))
+        calc(14px + env(safe-area-inset-right))
+        calc(48px + env(safe-area-inset-bottom))
+        calc(14px + env(safe-area-inset-left));
+    }
 
     .up { color: var(--up); }
     .down { color: var(--down); }
@@ -858,6 +881,18 @@
 
     renderCatButtons();
     render();
+
+    // =====================================================
+    // 11) 5주차: 서비스 워커 등록 (오프라인에서도 열리게)
+    // =====================================================
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker
+          .register("sw.js")
+          .then((reg) => console.log("서비스 워커 등록됨:", reg.scope))
+          .catch((err) => console.warn("서비스 워커 등록 실패:", err));
+      });
+    }
   </script>
 </body>
 </html>
