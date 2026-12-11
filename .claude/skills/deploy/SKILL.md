@@ -43,6 +43,9 @@ description: vibe-study의 바뀐 파일을 커밋하고 GitHub에 푸시한 뒤
   bash .claude/skills/deploy/wait-live.sh week4/sw.js 'todo-terminal-v8'
   ```
   - week4 앱을 바꿨으면 `week4/sw.js`의 새 `CACHE_NAME`으로 확인한다
+  - `.claude/`처럼 점(.)으로 시작하는 폴더와 문서(spec.md 등)만 바꿨으면 사이트에는 안 보인다 (Pages가 점 폴더를 안 올림).
+    대신 GitHub 저장소에 올라갔는지 확인한다:
+    `curl -s "https://raw.githubusercontent.com/leebin109/vibe-study/main/<파일 경로>" | head -3`
 - 2분이 지나도 안 바뀌면 "아직 반영 중이에요. 조금 뒤에 다시 확인할게요"라고 말한다.
 
 ## 5. 보고 (한국어)
