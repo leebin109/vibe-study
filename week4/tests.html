@@ -329,6 +329,38 @@ test("3 할 일", "삭제", async () => {
   rowButton(w, "지울 일", "delete");
   same(rows(w).map((r) => r.querySelector(".text").textContent), ["남길 일"], "남은 줄");
 });
+test("3 할 일", "삭제 → 되돌리기 알림 → 원래 자리로 돌아옴 (15번)", async () => {
+  const w = await openApp();
+  addTask(w, "첫째");
+  addTask(w, "둘째");
+  addTask(w, "셋째");
+  rowButton(w, "둘째", "delete");
+  check(el(w, "toast").classList.contains("show"), "되돌리기 알림이 안 떴어요");
+  check(text(w, "toastText").includes("둘째"), "알림 글: " + text(w, "toastText"));
+  click(w, "toastUndo");
+  same(rows(w).map((r) => r.querySelector(".text").textContent), ["첫째", "둘째", "셋째"], "되돌린 뒤 순서");
+  same(stored(w).length, 3, "저장된 할 일 수");
+  check(!el(w, "toast").classList.contains("show"), "되돌린 뒤에도 알림이 남아 있어요");
+  noErrors();
+});
+test("3 할 일", "되돌리기 알림은 5초 뒤 사라지고, 그 뒤엔 되돌릴 수 없음", async () => {
+  const w = await openApp();
+  addTask(w, "지울 일");
+  rowButton(w, "지울 일", "delete");
+  await waitFor(() => !el(w, "toast").classList.contains("show"), "5초가 지나도 알림이 남아 있어요", 7000);
+  click(w, "toastUndo");
+  same(rows(w).length, 0, "시간이 지난 뒤 되돌리기");
+});
+test("3 할 일", "id에 HTML이 들어 있어도 실행되지 않음 (15번)", async () => {
+  const bad = task(`x" onmouseover="parent.__T.hacked=1" data-x="`, "이상한 id");
+  const w = await openApp({ storage: { "todo-terminal-v1": [bad] } });
+  const row = rows(w)[0];
+  check(row && !row.hasAttribute("onmouseover"), "id가 HTML 속성으로 새어 나갔어요");
+  row.dispatchEvent(new w.MouseEvent("mouseover"));
+  check(!T.hacked, "id 안의 코드가 실행됐어요");
+  rowButton(w, "이상한 id", "toggle");
+  check(stored(w)[0].done === true, "이상한 id여도 체크가 안 돼요");
+});
 test("3 할 일", "입력한 HTML은 글자로만 보임 (안전)", async () => {
   const w = await openApp();
   addTask(w, `<img src=x onerror="parent.__T.hacked=1">`);
@@ -447,6 +479,18 @@ test("6 동기화", "다른 기기에서 바꾼 것 받기 + 지우면 서버에
   rowButton(w, "폰에서 추가", "delete");
   await waitFor(() => T.server.rows.p1.deleted === true, "서버에 지움 표시가 안 됨");
 });
+test("6 동기화", "지웠다가 되돌리면 서버에서도 다시 살아남 (15번)", async () => {
+  const server = newServer();
+  server.rows.p1 = { id: "p1", text: "실수로 지울 일", cat: "life", date: dayKey(0), done: false, deleted: false, updated_at: new Date().toISOString() };
+  const w = await openApp({ server, storage: { "todo-terminal-sync": syncedSession() } });
+  await waitFor(() => rows(w).length === 1, "할 일이 안 보여요");
+  rowButton(w, "실수로 지울 일", "delete");
+  click(w, "toastUndo");
+  await sleep(1800);                               // 1.5초 뒤에 올려요
+  await waitFor(() => !w.eval("syncing"), "동기화가 안 끝남");
+  check(T.server.rows.p1.deleted !== true, "서버에 지움 표시가 남았어요");
+  same(rows(w).length, 1, "되돌린 뒤 줄 수");
+});
 test("6 동기화", "무효 로그인 → 자동 로그아웃, 할 일은 그대로", async () => {
   const w = await openApp({ storage: { "todo-terminal-v1": [task("k1", "남아야 할 일")], "todo-terminal-sync": syncedSession() } });
   T.server.revoked = true;
@@ -478,6 +522,7 @@ test("7 노션 버튼", "실패 안내: 공유 안 됨, 함수 없음, 일정 �
   const w = await openApp({ storage: { "todo-terminal-sync": syncedSession() } });
   const cases = [
     [{ status: 404, body: { code: "not_shared" } }, "연결(Connections)"],
+    [{ status: 403, body: { code: "not_owner" } }, "주인 계정만"],
     [{ status: 404, body: { message: "Not found" } }, "notion-plan이 아직 없어요"],
     [{ status: 200, body: { kind: "calendar", title: "캘린더", text: "" } }, "오늘 이후 일정이 없어요"],
   ];
@@ -493,6 +538,97 @@ test("7 노션 버튼", "실패 안내: 공유 안 됨, 함수 없음, 일정 �
 test("8 안전장치", "배포 사이트 주소에서는 실행 거부", async () => {
   check(!isSafePlace(new URL("https://leebin109.github.io/vibe-study/week4/tests.html")), "배포 사이트에서 실행돼요");
   check(isSafePlace(new URL("http://localhost:8123/week4/tests.html")), "localhost에서 거부돼요");
+});
+
+// ---------- 9) 보기 쉽게, 누르기 쉽게 (15번) ----------
+// 두 색의 대비 (WCAG 공식). 4.5 이상이면 일반 글자도 잘 보여요
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/\d+/g).slice(0, 3).map((v) => {
+      v = v / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+test("9 보기·누르기", "글자 대비가 모두 4.5 이상", async () => {
+  const w = await openApp();
+  const probe = w.document.createElement("span");
+  w.document.body.appendChild(probe);
+  const color = (v) => { probe.style.color = `var(${v})`; return w.getComputedStyle(probe).color; };
+  const pairs = [
+    ["흐린 글자 / 베이지", "--dim", "--bg"], ["흐린 글자 / 카드", "--dim", "--card"],
+    ["글자 / 베이지", "--text", "--bg"], ["완료 글자 / 카드", "--up-text", "--card"],
+    ["오류 글자 / 카드", "--down-text", "--card"], ["강조 글자 / 카드", "--accent-text", "--card"],
+    ["산호 버튼 글자", "--on-accent", "--accent"],
+  ];
+  const low = pairs.map(([name, f, b]) => [name, contrast(color(f), color(b))]).filter(([, r]) => r < 4.5);
+  check(low.length === 0, "대비 부족: " + low.map(([n, r]) => `${n} ${r.toFixed(2)}`).join(", "));
+  // 진짜 화면에 그려진 색도 확인: 추가 버튼, 완료 체크
+  const add = w.getComputedStyle(el(w, "addBtn"));
+  check(contrast(add.color, add.backgroundColor) >= 4.5, "추가 버튼 글자 대비 " + contrast(add.color, add.backgroundColor).toFixed(2));
+  addTask(w, "체크");
+  rowButton(w, "체크", "toggle");
+  const ck = w.getComputedStyle(w.document.querySelector(".row.done .check"));
+  check(contrast(ck.color, ck.backgroundColor) >= 3, "완료 ✓ 대비 " + contrast(ck.color, ck.backgroundColor).toFixed(2));
+});
+test("9 보기·누르기", "버튼이 손가락으로 누르기 좋은 크기 (44px)", async () => {
+  const w = await openApp();
+  addTask(w, "아주아주아주아주 긴 할 일 이름이 들어가도 삭제 버튼은 그대로 커야 해요");
+  const small = [];
+  const measure = (name, node) => {
+    const r = node.getBoundingClientRect();
+    if (r.width < 43.5 || r.height < 43.5) small.push(`${name} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  };
+  ["prevDay", "nextDay", "todayBtn"].forEach((id) => measure(id, el(w, id)));
+  w.document.querySelectorAll(".cat-btn").forEach((b) => measure("카테고리 " + b.textContent, b));
+  measure("삭제 ✕", w.document.querySelector(".del"));
+  el(w, "importPanel").classList.add("open");
+  el(w, "importPanel").querySelectorAll(".panel-actions button").forEach((b) => b.offsetParent && measure("창 버튼 " + b.textContent, b));
+  check(small.length === 0, "작은 버튼: " + small.join(", "));
+  same(w.getComputedStyle(el(w, "importText")).fontSize, "16px", "붙여넣기 칸 글자 크기");
+  const ck = w.getComputedStyle(w.document.querySelector(".check"), "::after");
+  same(ck.inset || ck.top, ck.inset ? "-8px" : "-8px", "체크 동그라미의 넓힌 누르는 영역");
+});
+test("9 보기·누르기", "VoiceOver: 버튼 이름에 할 일 이름, 체크·카테고리 상태", async () => {
+  const w = await openApp();
+  addTask(w, "영어 단어 30개");
+  const check1 = w.document.querySelector(".check");
+  same(check1.getAttribute("aria-label"), "영어 단어 30개 완료", "체크 버튼 이름");
+  same(check1.getAttribute("aria-pressed"), "false", "체크 전 상태");
+  same(w.document.querySelector(".del").getAttribute("aria-label"), "영어 단어 30개 삭제", "삭제 버튼 이름");
+  rowButton(w, "영어 단어 30개", "toggle");
+  same(w.document.querySelector(".check").getAttribute("aria-pressed"), "true", "체크 후 상태");
+  same([...w.document.querySelectorAll(".cat-btn")].map((b) => b.getAttribute("aria-pressed")), ["true", "false", "false"], "카테고리 상태");
+  ["taskInput", "importText", "syncEmail", "syncPass"].forEach((id) => check(el(w, id).getAttribute("aria-label"), id + "에 이름표가 없어요"));
+  same(el(w, "spark").getAttribute("aria-hidden"), "true", "그래프 숨김");
+  check(el(w, "importPreview").getAttribute("aria-live") === "polite", "미리보기를 읽어 주지 않아요");
+});
+test("9 보기·누르기", "축하 화면: 닫기 버튼에 포커스, Esc로 닫힘", async () => {
+  const w = await openApp();
+  addTask(w, "하나뿐");
+  rowButton(w, "하나뿐", "toggle");
+  check(el(w, "overlay").classList.contains("show"), "축하 화면이 안 떴어요");
+  same(w.document.activeElement && w.document.activeElement.id, "ovClose", "포커스");
+  w.document.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape" }));
+  check(!el(w, "overlay").classList.contains("show"), "Esc로 안 닫혀요");
+  rowButton(w, "하나뿐", "toggle");
+  rowButton(w, "하나뿐", "toggle");
+  click(w, "ovClose");
+  check(!el(w, "overlay").classList.contains("show"), "닫기 버튼으로 안 닫혀요");
+  noErrors();
+});
+test("9 보기·누르기", "iPhone 한글 조합 끝 신호(keyCode 229)의 Enter는 무시", async () => {
+  const w = await openApp();
+  el(w, "taskInput").value = "한글";
+  const ev = new w.KeyboardEvent("keydown", { key: "Enter" });
+  Object.defineProperty(ev, "keyCode", { get: () => 229 });
+  el(w, "taskInput").dispatchEvent(ev);
+  same(rows(w).length, 0, "229 Enter 후 줄 수");
+  el(w, "taskInput").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
+  same(rows(w).length, 1, "보통 Enter 후 줄 수");
 });
 
 // =====================================================

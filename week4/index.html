@@ -32,10 +32,16 @@
       --card: #ffffff;     /* 하얀 카드 */
       --line: #e6d6c3;     /* 연한 선, 진행 막대 바탕 (베이지보다 조금 진하게) */
       --text: #5b4b45;     /* 따뜻한 갈색 글자 */
-      --dim: #a89990;      /* 흐린 글자 */
-      --up: #6cc28c;       /* 완료 = 연두 */
-      --down: #ee8f8f;     /* 아쉬움 = 연분홍 빨강 */
-      --accent: #ff9e7a;   /* 강조 = 산호색 */
+      --dim: #736459;      /* 흐린 글자 (15번: 베이지 위에서도 대비 4.7) */
+      --up: #6cc28c;       /* 완료 = 연두 (선, 그래프용) */
+      --down: #ee8f8f;     /* 아쉬움 = 연분홍 빨강 (그래프용) */
+      --accent: #ff9e7a;   /* 강조 = 산호색 (배경, 테두리용) */
+      /* 15번: 글자로 쓸 때는 대비 4.5 이상인 진한 색을 써요 */
+      --up-text: #1f6f3f;      /* 완료 글자 = 진한 초록 */
+      --down-text: #a83a35;    /* 오류 글자 = 진한 빨강 */
+      --accent-text: #a34a26;  /* 강조 글자 = 진한 산호 */
+      --on-accent: #3f322d;    /* 산호색 버튼 위 글자 = 진한 갈색 */
+      --done: #3f9f64;         /* 완료한 체크 동그라미 (하얀 ✓가 보이게) */
       --shadow: 0 6px 18px rgba(170, 120, 90, 0.12);   /* 부드러운 그림자 */
       --radius: 22px;      /* 카드 모서리 둥글기 */
       /* 둥근 글꼴: 기기에 있는 것만 써요 (외부 글꼴 X). 한글은 각 기기의 기본 한글 글꼴로 */
@@ -63,8 +69,19 @@
         calc(16px + env(safe-area-inset-left));
     }
 
-    .up { color: var(--up); }
-    .down { color: var(--down); }
+    .up { color: var(--up-text); }
+    .down { color: var(--down-text); }
+
+    /* 화면에는 안 보이고 VoiceOver만 읽는 글자 */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    /* 키보드로 이동할 때 지금 어디에 있는지 보이게 */
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 3px solid var(--text);
+      outline-offset: 2px;
+    }
     .flat { color: var(--dim); }
 
     /* 카드: 하얗고 둥글고 그림자가 살짝 */
@@ -76,6 +93,8 @@
     }
     /* 알약 모양 버튼 */
     .pill {
+      min-width: 44px;
+      min-height: 44px;            /* 15번: 손가락으로 누르기 좋은 크기 */
       padding: 8px 14px;
       background: var(--card);
       border: none;
@@ -95,10 +114,10 @@
       padding: 5px 10px;
       border-radius: 999px;
       background: #fff0e6;
-      color: var(--accent);
+      color: var(--accent-text);
       font-weight: 700;
     }
-    .badge.done { background: #e6f6ec; color: var(--up); }
+    .badge.done { background: #e6f6ec; color: var(--up-text); }
     .clock { color: var(--dim); font-variant-numeric: tabular-nums; }
 
     /* ===== 날짜 이동 ===== */
@@ -150,7 +169,7 @@
     .add-btn {
       padding: 0 18px;
       background: var(--accent);
-      color: #fff;
+      color: var(--on-accent);
       border: none;
       border-radius: 999px;
       font-weight: 800;
@@ -159,6 +178,7 @@
     .cats { display: flex; gap: 6px; }
     .cat-btn {
       flex: 1;
+      min-height: 44px;
       padding: 8px 4px;
       background: var(--bg);
       color: var(--dim);
@@ -194,7 +214,10 @@
       font-weight: 800;
       line-height: 1;
     }
-    .row.done .check { background: var(--up); border-color: var(--up); }
+    .row.done .check { background: var(--done); border-color: var(--done); }
+    /* 동그라미는 28px로 보이지만, 눌리는 영역은 사방 8px씩 넓혀요 (44px) */
+    .check { position: relative; }
+    .check::after { content: ""; position: absolute; inset: -8px; }
     .row .text { flex: 1; word-break: break-all; }
     .row.done .text { color: var(--dim); text-decoration: line-through; }
     .tag {
@@ -205,7 +228,18 @@
       font-size: 11px;
       font-weight: 700;
     }
-    .del { flex-shrink: 0; padding: 4px 6px; background: none; border: none; color: var(--dim); font-size: 14px; }
+    .del {                            /* 보이는 ✕는 작아도 눌리는 영역은 44px */
+      flex-shrink: 0;
+      width: 44px;
+      height: 44px;
+      margin: -8px -8px -8px -6px;
+      padding: 0;
+      background: none;
+      border: none;
+      border-radius: 50%;
+      color: var(--dim);
+      font-size: 16px;
+    }
     .del:hover { color: var(--down); }
     .empty { padding: 28px 0; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.8; }
 
@@ -233,7 +267,7 @@
 
     /* ===== 아래 도구 버튼 + 노션 가져오기 패널 ===== */
     .tools { display: flex; gap: 8px; margin-top: 18px; }
-    .tool-btn { flex: 1; padding: 12px; font-size: 14px; color: var(--accent); font-weight: 700; }
+    .tool-btn { flex: 1; padding: 12px; font-size: 14px; color: var(--accent-text); font-weight: 700; }
     .panel { display: none; margin-top: 12px; }
     .panel.open { display: block; }
     .panel p { margin: 0 0 10px; font-size: 13px; color: var(--dim); line-height: 1.6; }
@@ -246,20 +280,22 @@
       border: none;
       border-radius: 16px;
       font: inherit;
-      font-size: 14px;
+      font-size: 16px;            /* 15번: 16px보다 작으면 iPhone이 화면을 확대해요 */
       resize: vertical;
     }
     .preview { margin: 10px 0; font-size: 13px; white-space: pre-wrap; line-height: 1.7; }
-    .panel-actions { display: flex; gap: 8px; }
+    .panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .panel-actions button {
-      flex: 1;
+      flex: 1 1 auto;
+      min-height: 44px;
+      white-space: nowrap;          /* "처음이면 가입"이 두 줄로 꺾이지 않게 */
       padding: 11px 6px;
       border-radius: 999px;
       border: none;
       background: var(--bg);
       font-size: 13px;
     }
-    .panel-actions .primary { background: var(--accent); color: #fff; font-weight: 800; }
+    .panel-actions .primary { background: var(--accent); color: var(--on-accent); font-weight: 800; }
     .panel-actions .primary:disabled { opacity: 0.4; cursor: default; }
 
     /* ===== 8주차: 동기화 버튼과 로그인 창 ===== */
@@ -275,7 +311,7 @@
       font: inherit;
       font-size: 16px;            /* iPhone: 16px보다 작으면 화면이 확대돼요 */
     }
-    .sync-msg { min-height: 18px; margin: 4px 0 8px; font-size: 13px; color: var(--accent); }
+    .sync-msg { min-height: 18px; margin: 4px 0 8px; font-size: 13px; color: var(--text); font-weight: 700; }
 
     /* ===== 하루 전부 완료: 전체 화면 축하 ===== */
     .overlay {
@@ -297,7 +333,39 @@
     .ov-emoji { font-size: 72px; animation: boing 0.8s ease; }
     .ov-big { font-size: 24px; font-weight: 800; }
     .ov-sub { color: var(--dim); font-size: 15px; }
-    .ov-hint { margin-top: 18px; color: var(--dim); font-size: 12px; }
+    .ov-hint { margin-top: 6px; color: var(--dim); font-size: 12px; }
+    .ov-close { margin-top: 18px; padding: 10px 28px; font-weight: 800; }
+
+    /* 15번: 지운 뒤 5초 동안 뜨는 "되돌리기" 알림 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      z-index: 9;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100% - 32px);
+      padding: 6px 6px 6px 16px;
+      background: var(--text);
+      color: #fff;
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      font-size: 14px;
+      transform: translateX(-50%);
+    }
+    .toast.show { display: flex; }
+    .toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .toast button {
+      flex-shrink: 0;
+      min-height: 44px;
+      padding: 0 16px;
+      background: var(--accent);
+      color: var(--on-accent);
+      border: none;
+      border-radius: 999px;
+      font-weight: 800;
+    }
     .particle {                   /* 위에서 떨어지는 하트, 별 */
       position: absolute;
       top: -40px;
@@ -305,6 +373,12 @@
       animation: fall linear forwards;
     }
     @keyframes fall { to { transform: translateY(115vh) rotate(360deg); } }
+
+    /* 15번: 폰 설정에서 "동작 줄이기"를 켠 사람에게는 움직임을 꺼요 */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .particle, .filled { display: none; }
+    }
   </style>
 </head>
 
@@ -315,7 +389,7 @@
       <span class="logo">🌷 TODO TERMINAL</span>
       <span class="top-right">
         <button class="pill sync-btn" id="syncBtn" style="display:none">☁</button>
-        <span id="marketState" class="badge">진행 중</span>
+        <span id="marketState" class="badge" role="status">진행 중</span>
         <span class="clock" id="clock">--:--</span>
       </span>
     </div>
@@ -324,11 +398,11 @@
     <section class="panel card" id="syncPanel">
       <div id="syncOut">
         <p>로그인하면 폰과 PC의 할 일이 같아져요.<br>로그인하지 않아도 지금처럼 이 기기에서 쓸 수 있어요.</p>
-        <input class="field" id="syncEmail" type="email" autocomplete="email" placeholder="이메일">
-        <input class="field" id="syncPass" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)">
+        <input class="field" id="syncEmail" aria-label="이메일" type="email" autocomplete="email" placeholder="이메일">
+        <input class="field" id="syncPass" aria-label="비밀번호" type="password" autocomplete="current-password" placeholder="비밀번호 (6자 이상)">
       </div>
       <p id="syncIn"></p>
-      <div class="sync-msg" id="syncMsg"></div>
+      <div class="sync-msg" id="syncMsg" role="status" aria-live="polite"></div>
       <div class="panel-actions">
         <button id="syncClose">닫기</button>
         <button id="syncSignup">처음이면 가입</button>
@@ -339,26 +413,26 @@
 
     <!-- 날짜 이동 -->
     <div class="datebar">
-      <button class="pill" id="prevDay" title="전날">◀</button>
+      <button class="pill" id="prevDay" aria-label="전날">◀</button>
       <div class="date-label" id="dateLabel"></div>
-      <button class="pill" id="nextDay" title="다음날">▶</button>
+      <button class="pill" id="nextDay" aria-label="다음날">▶</button>
       <button class="pill" id="todayBtn">오늘</button>
     </div>
 
     <!-- 오늘 달성률 카드 -->
     <section class="card board">
       <div class="board-head">
-        <div>
+        <div aria-live="polite">
           <div class="idx-name">오늘 달성률</div>
           <div class="idx-value" id="idxValue">--%</div>
           <div class="idx-change flat" id="idxChange"></div>
         </div>
-        <svg class="spark" id="spark" viewBox="0 0 120 44"></svg>
+        <svg class="spark" id="spark" viewBox="0 0 120 44" aria-hidden="true"></svg>
       </div>
       <div class="stats">
         <div class="stat"><div class="k">완료</div><div class="v up" id="statDone">0</div></div>
         <div class="stat"><div class="k">남음</div><div class="v" id="statOpen">0</div></div>
-        <div class="stat"><div class="k">연속</div><div class="v" style="color: var(--accent)" id="statStreak">0일</div></div>
+        <div class="stat"><div class="k">연속</div><div class="v" style="color: var(--accent-text)" id="statStreak">0일</div></div>
       </div>
     </section>
 
@@ -368,10 +442,10 @@
     <!-- 할 일 입력 -->
     <section class="card order">
       <div class="order-row">
-        <input id="taskInput" type="text" placeholder="오늘 할 일을 적어 보세요" maxlength="80" enterkeyhint="done" autocomplete="off">
+        <input id="taskInput" aria-label="새 할 일" type="text" placeholder="오늘 할 일을 적어 보세요" maxlength="80" enterkeyhint="done" autocomplete="off">
         <button class="add-btn" id="addBtn">추가</button>
       </div>
-      <div class="cats" id="catButtons"></div>
+      <div class="cats" id="catButtons" role="group" aria-label="카테고리"></div>
     </section>
 
     <!-- 할 일 목록 -->
@@ -389,8 +463,8 @@
       <div class="panel-actions" id="notionRow" style="display:none; margin-bottom:10px">
         <button class="primary" id="notionFetch">노션에서 불러오기</button>
       </div>
-      <textarea id="importText" placeholder="12월 12일 (금)&#10;- [ ] 영어 단어 30개&#10;- [ ] 헬스 1시간&#10;- [x] 방 청소&#10;12월 13일&#10;- [ ] [공부] 바이브코딩 4주차"></textarea>
-      <div class="preview" id="importPreview"></div>
+      <textarea id="importText" aria-label="노션 계획 붙여넣기" placeholder="12월 12일 (금)&#10;- [ ] 영어 단어 30개&#10;- [ ] 헬스 1시간&#10;- [x] 방 청소&#10;12월 13일&#10;- [ ] [공부] 바이브코딩 4주차"></textarea>
+      <div class="preview" id="importPreview" role="status" aria-live="polite"></div>
       <div class="panel-actions">
         <button id="importCancel">닫기</button>
         <button class="primary" id="importConfirm" disabled>가져오기</button>
@@ -399,11 +473,19 @@
   </div>
 
   <!-- 전부 완료 축하 화면 -->
-  <div class="overlay" id="overlay">
-    <div class="ov-emoji">🎉</div>
-    <div class="ov-big">오늘 할 일 다 해냈어요!</div>
+  <!-- 15번: 지운 뒤 되돌리기 알림 + VoiceOver가 읽어 줄 짧은 소식 -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndo">되돌리기</button>
+  </div>
+  <div class="sr-only" id="srStatus" role="status" aria-live="polite"></div>
+
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="ovBig">
+    <div class="ov-emoji" aria-hidden="true">🎉</div>
+    <div class="ov-big" id="ovBig">오늘 할 일 다 해냈어요!</div>
     <div class="ov-sub" id="ovSub"></div>
-    <div class="ov-hint">화면을 누르면 닫혀요</div>
+    <button class="pill ov-close" id="ovClose">닫기</button>
+    <div class="ov-hint">화면 아무 곳이나 눌러도 닫혀요</div>
   </div>
 
   <script>
@@ -618,11 +700,15 @@
       }
       $("rows").innerHTML = list.map((t) => {
         const c = CATS[t.cat] || CATS.life;
-        return `<li class="row ${t.done ? "done" : ""}" data-id="${t.id}" style="--c:${c.color}">
-          <button class="check" data-action="toggle" title="완료 체크">${t.done ? "✓" : ""}</button>
-          <span class="text">${escapeHTML(t.text)}</span>
+        const name = escapeHTML(t.text);
+        // 15번: id도 escapeHTML (서버에서 온 값이라 안전하게)
+        // aria-label: VoiceOver가 "영어 단어 30개 완료"처럼 어떤 할 일인지 읽어요
+        // aria-pressed: 체크했는지 여부를 소리로도 알려줘요
+        return `<li class="row ${t.done ? "done" : ""}" data-id="${escapeHTML(t.id)}" style="--c:${c.color}">
+          <button class="check" data-action="toggle" aria-label="${name} 완료" aria-pressed="${t.done}"><span aria-hidden="true">${t.done ? "✓" : ""}</span></button>
+          <span class="text">${name}</span>
           <span class="tag">${c.emoji} ${c.ko}</span>
-          <button class="del" data-action="delete" title="삭제">✕</button>
+          <button class="del" data-action="delete" aria-label="${name} 삭제"><span aria-hidden="true">✕</span></button>
         </li>`;
       }).join("");
     }
@@ -630,7 +716,7 @@
     // 카테고리 고르는 버튼 3개
     function renderCatButtons() {
       $("catButtons").innerHTML = Object.entries(CATS).map(([key, c]) =>
-        `<button class="cat-btn ${key === selectedCat ? "on" : ""}" style="--c:${c.color}" data-cat="${key}">${c.emoji} ${c.ko}</button>`
+        `<button class="cat-btn ${key === selectedCat ? "on" : ""}" style="--c:${c.color}" data-cat="${key}" aria-pressed="${key === selectedCat}">${c.emoji} ${c.ko}</button>`
       ).join("");
     }
 
@@ -660,9 +746,49 @@
       }
     }
 
+    // 15번: 지우면 바로 사라지지만, 5초 동안 "되돌리기"로 다시 살릴 수 있어요
+    let undoItem = null;       // { task, index }: 마지막으로 지운 할 일과 원래 자리
+    let undoTimer = null;
+
     function deleteTask(id) {
-      tasks = tasks.filter((x) => x.id !== id);
+      const index = tasks.findIndex((x) => x.id === id);
+      if (index < 0) return;
+      undoItem = { task: tasks[index], index };
+      tasks.splice(index, 1);
       render();
+      showToast(`'${undoItem.task.text}' 지웠어요`);
+    }
+
+    function undoDelete() {
+      if (!undoItem) return;
+      const { task, index } = undoItem;
+      undoItem = null;
+      hideToast();
+      if (tasks.some((x) => x.id === task.id)) return;   // 이미 돌아와 있으면 그대로
+      tasks.splice(Math.min(index, tasks.length), 0, task);
+      // 같은 id로 다시 생기면 동기화도 "다시 살아남"으로 올려요 (noteLocalChanges)
+      render();
+      announce("되돌렸어요");
+    }
+
+    function showToast(message) {
+      $("toastText").textContent = message;      // textContent라 escapeHTML이 필요 없어요
+      $("toast").classList.add("show");
+      clearTimeout(undoTimer);
+      undoTimer = setTimeout(hideToast, 5000);
+    }
+
+    function hideToast() {
+      clearTimeout(undoTimer);
+      $("toast").classList.remove("show");
+      undoItem = null;
+    }
+
+    // VoiceOver에게 짧은 소식 읽어 주기 (화면에는 안 보여요)
+    function announce(message) {
+      const box = $("srStatus");
+      box.textContent = "";
+      setTimeout(() => { box.textContent = message; }, 50);   // 같은 말도 다시 읽게 비웠다가 넣기
     }
 
     // =====================================================
@@ -678,6 +804,7 @@
       badge.textContent = "잘했어요!";
       row.appendChild(badge);
       setTimeout(() => badge.remove(), 1000);
+      announce("잘했어요!");
     }
 
     // 하루 전부 완료: 전체 화면 + 하트와 별이 쏟아짐
@@ -699,7 +826,16 @@
         overlay.appendChild(p);
       }
       overlay.classList.add("show");
+      lastFocus = document.activeElement;
+      $("ovClose").focus();                 // 15번: 열리면 닫기 버튼으로 (VoiceOver, 키보드)
       console.log("오늘 할 일 전부 완료!");
+    }
+
+    let lastFocus = null;
+    function closeOverlay() {
+      if (!$("overlay").classList.contains("show")) return;
+      $("overlay").classList.remove("show");
+      if (lastFocus && lastFocus.focus) lastFocus.focus();   // 원래 있던 곳으로 돌아가기
     }
 
     // =====================================================
@@ -855,7 +991,8 @@
     // =====================================================
     $("addBtn").addEventListener("click", addTask);
     $("taskInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) addTask();   // isComposing: 한글 조합 중 Enter는 무시
+      // isComposing: 한글 조합 중 Enter는 무시. keyCode 229: iPhone Safari가 조합을 끝낼 때 보내는 신호
+      if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) addTask();
     });
 
     $("catButtons").addEventListener("click", (e) => {
@@ -886,7 +1023,9 @@
     $("importText").addEventListener("input", updateImportPreview);
     $("importConfirm").addEventListener("click", confirmImport);
 
-    $("overlay").addEventListener("click", () => $("overlay").classList.remove("show"));
+    $("overlay").addEventListener("click", closeOverlay);       // 닫기 버튼도 이 안에 있어요
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeOverlay(); });
+    $("toastUndo").addEventListener("click", undoDelete);
 
     // 시계 (1초마다)
     function tickClock() {
@@ -1261,7 +1400,7 @@
     $("syncMain").addEventListener("click", () => onLogin(false));
     $("syncSignup").addEventListener("click", () => onLogin(true));
     // 비밀번호 칸에서 Enter = 로그인 (한글 입력 중 Enter는 무시)
-    $("syncPass").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) onLogin(false); });
+    $("syncPass").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) onLogin(false); });
 
     // 언제 맞추나: 열 때, 인터넷이 다시 될 때, 앱으로 돌아왔을 때, 켜져 있으면 3분마다
     safely(renderSync);
@@ -1303,6 +1442,7 @@
       } catch (e) {
         const why = {
           not_logged_in: "로그인이 필요해요. ☁ 버튼으로 다시 로그인해 주세요.",
+          not_owner: "이 노션 계획은 주인 계정만 불러올 수 있어요.",
           no_secrets: "Supabase Secrets에 NOTION_TOKEN, NOTION_PAGE_ID를 넣어 주세요.",
           bad_token: "노션 비밀 키가 맞지 않아요. Supabase Secrets의 NOTION_TOKEN을 확인하세요.",
           not_shared: "노션 페이지를 찾을 수 없어요. 페이지의 ··· → 연결(Connections)에 연결을 추가했는지 확인하세요.",

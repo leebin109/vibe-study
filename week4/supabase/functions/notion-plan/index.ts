@@ -218,6 +218,16 @@ Deno.serve(async (req) => {
     return reply(401, { code: "not_logged_in", error: "로그인한 사람만 쓸 수 있어요." });
   }
 
+  // 1-2) 주인만 허용 (15번). Secrets에 OWNER_EMAIL을 넣어 두면 그 계정만 노션을 읽을 수 있어요.
+  //      넣지 않았으면 예전처럼 로그인한 사람 모두 허용 (지금은 가입이 막혀 있어서 주인뿐)
+  const owner = (Deno.env.get("OWNER_EMAIL") || "").trim().toLowerCase();
+  if (owner) {
+    const user = await userRes.json().catch(() => ({}));
+    if (String(user.email || "").toLowerCase() !== owner) {
+      return reply(403, { code: "not_owner", error: "이 노션 계획은 주인 계정만 불러올 수 있어요." });
+    }
+  }
+
   // 2) 비밀 설정 확인
   const token = Deno.env.get("NOTION_TOKEN");
   const pageId = pageIdFrom(Deno.env.get("NOTION_PAGE_ID"));
