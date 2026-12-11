@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<!--
+  2주차 과제: 계산기
+  - HTML  : 화면(숫자 표시창)과 버튼 20개
+  - CSS   : 버튼을 4칸씩 격자로 놓고 꾸미기
+  - JavaScript : 버튼을 누르면 숫자를 기억하고 계산하기
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>아아아의 계산기</title>
+
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: #e9dcc5; /* 소개 페이지와 같은 베이지색 */
+    }
+
+    /* 계산기 몸통 */
+    .calculator {
+      width: 320px;
+      padding: 20px;
+      border-radius: 32px;
+      background: #121212;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .brand { color: #b3b3b3; font-size: 13px; font-weight: 700; }
+
+    /* 숫자 표시창 */
+    .display {
+      padding: 24px 8px 16px;
+      text-align: right;
+      color: white;
+    }
+    .history {                 /* 위에 작게 보이는 "12 +" 같은 식 */
+      min-height: 22px;
+      font-size: 16px;
+      color: #8a8a8a;
+    }
+    .current {                 /* 크게 보이는 지금 숫자 */
+      font-size: 56px;
+      font-weight: 300;
+      line-height: 1.1;
+      word-break: break-all;
+    }
+    .current.long { font-size: 36px; }   /* 숫자가 길어지면 글씨를 작게 */
+    .current.error { font-size: 24px; color: #ff8a80; }
+
+    /* 버튼 격자: 한 줄에 4칸 */
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    button {
+      aspect-ratio: 1;           /* 가로세로 1:1 → 동그란 버튼 */
+      border: none;
+      border-radius: 50%;
+      font-size: 24px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: filter 0.1s, transform 0.1s;
+    }
+    button:hover { filter: brightness(1.2); }
+    button:active { transform: scale(0.94); }          /* 누르면 살짝 작아짐 */
+
+    .num  { background: #2a2a2a; color: white; }       /* 숫자 */
+    .func { background: #3a3a3a; color: #1ed760; }     /* AC, ⌫, %, ± */
+    .op   { background: linear-gradient(135deg, #f5c16c, #e0603f); color: white; } /* + − × ÷ */
+    .op.active { background: white; color: #e0603f; }  /* 고른 연산자는 하얗게 */
+    .equals { background: #1ed760; color: black; }     /* = */
+  </style>
+</head>
+
+<body>
+  <main class="calculator">
+    <div class="brand">⚾ 아아아의 계산기</div>
+
+    <div class="display">
+      <div class="history" id="history"></div>
+      <div class="current" id="current">0</div>
+    </div>
+
+    <!--
+      버튼마다 data-... 꼬리표를 붙여뒀어요. JavaScript가 이 꼬리표를 보고 무슨 버튼인지 알아요.
+      data-digit = 숫자,  data-op = 연산자,  data-action = 그 밖의 기능
+    -->
+    <div class="keys" id="keys">
+      <button class="func" data-action="clear">AC</button>
+      <button class="func" data-action="backspace">⌫</button>
+      <button class="func" data-action="percent">%</button>
+      <button class="op" data-op="/">÷</button>
+
+      <button class="num" data-digit="7">7</button>
+      <button class="num" data-digit="8">8</button>
+      <button class="num" data-digit="9">9</button>
+      <button class="op" data-op="*">×</button>
+
+      <button class="num" data-digit="4">4</button>
+      <button class="num" data-digit="5">5</button>
+      <button class="num" data-digit="6">6</button>
+      <button class="op" data-op="-">−</button>
+
+      <button class="num" data-digit="1">1</button>
+      <button class="num" data-digit="2">2</button>
+      <button class="num" data-digit="3">3</button>
+      <button class="op" data-op="+">+</button>
+
+      <button class="func" data-action="sign">±</button>
+      <button class="num" data-digit="0">0</button>
+      <button class="num" data-action="dot">.</button>
+      <button class="equals" data-action="equals">=</button>
+    </div>
+  </main>
+
+  <script>
+    // ===== 1) 화면에서 쓸 요소 찾기 =====
+    const historyEl = document.querySelector("#history");
+    const currentEl = document.querySelector("#current");
+    const keys = document.querySelector("#keys");
+
+    // ===== 2) 계산기가 기억하는 것들(상태) =====
+    let current = "0";      // 지금 화면의 숫자 (글자로 보관: "0." 같은 입력 중 상태도 담으려고)
+    let tokens = [];        // 지금까지 입력한 식. 예) 2 + 3 × 를 누르면 [2, "+", 3, "*"]
+                            // (예전엔 숫자 하나와 연산자 하나만 기억해서, 곱셈을 나중에 할 방법이 없었어요)
+    let startNew = false;   // true면 다음 숫자를 누를 때 화면을 새로 시작
+    let error = "";         // 오류 메시지 (예: 0으로 나누기)
+    let historyText = "";   // 위에 작게 보이는 식
+
+    const SYMBOL = { "+": "+", "-": "−", "*": "×", "/": "÷" };
+
+    // ===== 3) 도우미 함수들 =====
+
+    // 0.1 + 0.2 = 0.30000000000000004 같은 컴퓨터 계산 오차를 다듬어요
+    function tidy(n) {
+      return Number(parseFloat(n.toPrecision(12)));
+    }
+
+    // "1234567.5" → "1,234,567.5" 처럼 세 자리마다 쉼표
+    function withCommas(text) {
+      if (text.includes("e")) return text;              // 아주 큰 수(1e+21 등)는 그대로
+      const [intPart, decPart] = text.split(".");
+      const pretty = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return decPart !== undefined ? pretty + "." + decPart : pretty;
+    }
+
+    // 실제 계산
+    function calculate(a, b, op) {
+      if (op === "+") return tidy(a + b);
+      if (op === "-") return tidy(a - b);
+      if (op === "*") return tidy(a * b);
+      if (op === "/") {
+        if (b === 0) return null;                       // 0으로 나누면 계산 불가
+        return tidy(a / b);
+      }
+    }
+
+    // ===== 4) 버튼별 동작 =====
+
+    function inputDigit(d) {
+      if (startNew) {
+        if (tokens.length === 0) historyText = "";      // = 다음에 새 숫자를 누르면 위의 식도 지워요
+        current = d;
+        startNew = false;
+      } else if (current.replace(/[-.]/g, "").length >= 12) {
+        return;                                         // 12자리까지만
+      } else {
+        current = current === "0" ? d : current + d;
+      }
+    }
+
+    function inputDot() {
+      if (startNew) {
+        current = "0.";
+        startNew = false;
+      } else if (!current.includes(".")) {
+        current += ".";
+      }
+    }
+
+    // 식 목록의 마지막이 연산자면 그 연산자를, 아니면 null을 돌려줘요
+    function pendingOperator() {
+      const last = tokens[tokens.length - 1];
+      return startNew && typeof last === "string" ? last : null;
+    }
+
+    // [2, "+", 3, "*"] → "2 + 3 ×" 처럼 화면에 보여줄 글자로
+    function tokensToText(list) {
+      return list.map((t) => (typeof t === "string" ? SYMBOL[t] : withCommas(String(t)))).join(" ");
+    }
+
+    function chooseOperator(op) {
+      if (pendingOperator()) {
+        // 연산자를 연달아 누르면 마지막 것으로 바꾸기만 해요 (2 + × → 2 ×)
+        tokens[tokens.length - 1] = op;
+      } else {
+        // 이제는 바로 계산하지 않고, 숫자와 연산자를 목록에 쌓아두기만 해요
+        tokens.push(Number(current), op);
+      }
+      startNew = true;
+      historyText = tokensToText(tokens);
+    }
+
+    // ★ 핵심: 사람이 손으로 풀 때처럼 두 번에 나눠 계산해요
+    //   [2, "+", 3, "*", 4]
+    //   1차) × ÷ 먼저 → [2, "+", 12]
+    //   2차) + − 를 왼쪽부터 → 14
+    function evaluate(list) {
+      // 1차: × ÷ 만 먼저 계산
+      const stack = [list[0]];
+      for (let i = 1; i < list.length; i += 2) {
+        const op = list[i];
+        const n = list[i + 1];
+        if (op === "*" || op === "/") {
+          const r = calculate(stack.pop(), n, op);      // 바로 앞 숫자와 계산해서 바꿔치기
+          if (r === null) return null;                  // 0으로 나누기
+          stack.push(r);
+        } else {
+          stack.push(op, n);                            // + − 는 일단 그대로 둬요
+        }
+      }
+      // 2차: 남은 + − 를 왼쪽부터 차례로
+      let result = stack[0];
+      for (let i = 1; i < stack.length; i += 2) {
+        result = calculate(result, stack[i + 1], stack[i]);
+      }
+      return result;
+    }
+
+    function equals() {
+      if (tokens.length === 0) return;
+      const list = [...tokens, Number(current)];
+      const result = evaluate(list);
+      if (result === null) return showError();
+      historyText = tokensToText(list) + " =";
+      current = String(result);
+      tokens = [];
+      startNew = true;
+    }
+
+    function clearAll() {
+      current = "0";
+      tokens = [];
+      startNew = false;
+      error = "";
+      historyText = "";
+    }
+
+    function backspace() {
+      if (startNew) return;                             // 계산 결과는 지우지 않아요
+      current = current.slice(0, -1);
+      if (current === "" || current === "-") current = "0";
+    }
+
+    function toggleSign() {
+      if (current === "0") return;
+      current = current.startsWith("-") ? current.slice(1) : "-" + current;
+    }
+
+    function percent() {
+      current = String(tidy(Number(current) / 100));
+    }
+
+    function showError() {
+      clearAll();
+      error = "0으로 나눌 수 없어요";
+    }
+
+    // ===== 5) 상태를 보고 화면 다시 그리기 =====
+    function render() {
+      historyEl.textContent = historyText;
+
+      if (error) {
+        currentEl.textContent = error;
+        currentEl.className = "current error";
+      } else {
+        const text = withCommas(current);
+        currentEl.textContent = text;
+        currentEl.className = text.length > 9 ? "current long" : "current";
+      }
+
+      // 고른 연산자 버튼을 하얗게 표시 (다음 숫자를 누르기 전까지)
+      const pending = pendingOperator();
+      document.querySelectorAll(".op").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.op === pending);
+      });
+    }
+
+    // ===== 6) 모든 입력이 지나가는 한 곳 =====
+    function press(kind, value) {
+      if (error) clearAll();                            // 오류 상태면 아무 버튼이나 눌러서 초기화
+
+      if (kind === "digit") inputDigit(value);
+      else if (kind === "op") chooseOperator(value);
+      else if (value === "dot") inputDot();
+      else if (value === "equals") equals();
+      else if (value === "clear") clearAll();
+      else if (value === "backspace") backspace();
+      else if (value === "sign") toggleSign();
+      else if (value === "percent") percent();
+
+      render();
+    }
+
+    // 버튼 클릭: 버튼 20개에 하나씩 연결하지 않고, 버튼들을 감싼 상자 하나에만 연결해요
+    keys.addEventListener("click", (event) => {
+      const btn = event.target.closest("button");
+      if (!btn) return;
+      if (btn.dataset.digit) press("digit", btn.dataset.digit);
+      else if (btn.dataset.op) press("op", btn.dataset.op);
+      else press("action", btn.dataset.action);
+    });
+
+    // 키보드로도 쓸 수 있게
+    document.addEventListener("keydown", (event) => {
+      const k = event.key;
+      if (k >= "0" && k <= "9") press("digit", k);
+      else if (["+", "-", "*", "/"].includes(k)) press("op", k);
+      else if (k === ".") press("action", "dot");
+      else if (k === "Enter" || k === "=") { event.preventDefault(); press("action", "equals"); }
+      else if (k === "Backspace") press("action", "backspace");
+      else if (k === "Escape") press("action", "clear");
+      else if (k === "%") press("action", "percent");
+    });
+
+    render();
+  </script>
+</body>
+</html>
