@@ -567,7 +567,7 @@
       $("statStreak").textContent = streakUntil(viewDate) + "일";
 
       renderSpark();
-      renderWeather();
+      safely(renderWeather);
       renderTicker(list);
       renderRows(list);
       saveTasks();
@@ -613,7 +613,7 @@
         items.push(`<span class="tick" style="color:var(--amber)">TOTAL ${total}/${list.length}</span>`);
       }
       // 7주차: 날씨도 티커에 함께 흘려요
-      const wxTick = weatherTickerText();
+      const wxTick = safely(weatherTickerText, "");
       if (wxTick) items.push(`<span class="tick">${wxTick}</span>`);
       // 같은 내용을 두 번 붙여서, 절반만큼 흘러가면 처음으로 돌아가도 끊김이 없어요
       const html = items.join("") + items.join("");
@@ -630,7 +630,7 @@
         $("rows").innerHTML = `<li class="empty">NO POSITIONS<br>위 입력창에서 할 일을 추가하거나<br>노션 계획을 가져와 보세요</li>`;
         return;
       }
-      const rainy = isRainyDay(viewDate);   // 7주차: 비 올 확률이 높은 날인지
+      const rainy = safely(() => isRainyDay(viewDate), false);   // 7주차: 비 올 확률이 높은 날인지
       $("rows").innerHTML = list.map((t) => {
         const c = CATS[t.cat] || CATS.life;
         const tip = rainy && t.cat === "gym" ? `<span class="rain-tip">☔ 실내 추천</span>` : "";
@@ -977,7 +977,22 @@
       return { value: v, name: names[i], color: colors[i] };
     }
 
-    const deg = (n) => Math.round(n) + "°";
+    // 주의: const로 만들면 안 돼요! 앱이 처음 그려질 때(위쪽 render())는 아직 이 줄까지
+    // 읽기 전이라 "deg를 아직 못 써요" 에러가 나요. function은 미리 준비돼서 괜찮아요.
+    function deg(n) {
+      return Math.round(n) + "°";
+    }
+
+    // 날씨는 "있으면 좋은 기능"이에요. 날씨 코드에 문제가 생겨도 할 일 목록은 멀쩡해야 해서,
+    // 날씨 관련 그리기는 이 함수로 감싸요. 에러가 나면 콘솔에 남기고 빈 값으로 넘어가요.
+    function safely(fn, fallback) {
+      try {
+        return fn();
+      } catch (e) {
+        console.error("날씨 표시 중 문제가 생겼어요 (할 일은 정상):", e);
+        return fallback;
+      }
+    }
 
     // 보고 있는 날짜의 비 확률이 기준 이상인지
     function isRainyDay(key) {
