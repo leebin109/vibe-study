@@ -23,6 +23,7 @@
   - 입력창 글자 크기는 16px 이상 (작으면 화면이 확대됨)
   - 위아래 여백은 `env(safe-area-inset-*)` 유지
   - 한글 입력 중 Enter는 `e.isComposing`으로 무시
+  - 위치 권한 창은 답이 안 올 수 있다 (홈 화면 앱). 위치, 인터넷 요청은 항상 시간 제한(`withTimeout`, `AbortController`)을 둔다
 - 카테고리는 공부(STUDY), 운동(GYM), 생활(LIFE) 3개. `CATS` 객체 한 곳에서 관리한다.
 
 ## 디자인
